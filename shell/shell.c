@@ -288,6 +288,203 @@ static void cmd_move(const char *a) {
 static void cmd_reboot(const char *a) { (void)a; con_cprintf(C_DIM, "Restarting...\n"); sys_reboot(); }
 static void cmd_shutdown(const char *a) { (void)a; con_cprintf(C_DIM, "Turning off...\n"); sys_shutdown(); }
 
+/* ---- openHorizon 1.1: more commands ---- */
+static void run(char *line);
+static int script_depth;
+
+/* run a script: one command a line; # starts a comment */
+static void run_script(struct fnode *f, const char *shown) {
+    if (script_depth >= 4) { con_cprintf(C_ERR, "run: scripts can call each other only 4 deep\n"); return; }
+    if (!fs_load(f)) { con_cprintf(C_ERR, "run: the drive couldn't be read\n"); return; }
+    char *copy = kmalloc(f->size + 1);
+    if (!copy) return;
+    memcpy(copy, f->data, f->size); copy[f->size] = 0;
+    script_depth++;
+    (void)shown;
+    for (char *p = copy; *p; ) {
+        char *e = p; while (*e && *e != '\n') e++;
+        char save = *e; *e = 0;
+        char line[256]; strlcpy(line, p, sizeof line);
+        int l = strlen(line); while (l && (line[l - 1] == '\r' || line[l - 1] == ' ')) line[--l] = 0;
+        char *s = line; while (*s == ' ' || *s == '\t') s++;
+        if (*s && *s != '#') run(s);
+        if (esc_pressed()) { con_cprintf(C_DIM, "(the script was stopped)\n"); break; }
+        *e = save; p = *e ? e + 1 : e;
+    }
+    script_depth--;
+    kfree(copy);
+}
+static void cmd_run(const char *a) {
+    char arg[200]; next_arg(a, arg, sizeof arg);
+    struct fnode *f = need(arg, "run");
+    if (!f) return;
+    if (f->dir) { con_cprintf(C_ERR, "run: %s is a folder\n", arg); return; }
+    run_script(f, arg);
+}
+static void cmd_pause(const char *a) {
+    con_cprintf(C_DIM, "%s", a[0] ? a : "Press any key to go on...");
+    key_get(NULL);
+    con_putc('\n');
+}
+static void cmd_edit(const char *a) {
+    char arg[200]; next_arg(a, arg, sizeof arg);
+    if (!arg[0]) { con_cprintf(C_ERR, "usage: edit <file>   e.g. edit notes.txt\n"); return; }
+    char hp[256];
+    if (!abs_path(arg, hp, sizeof hp)) { con_cprintf(C_ERR, "edit: no such drive\n"); return; }
+    char shown[256]; dos_path(hp, shown, sizeof shown);
+    edit_file(hp, shown);
+}
+
+static void tree_of(struct fnode *d, char *prefix, int depth, int *count) {
+    if (depth > 12 || !fs_load(d)) return;
+    for (struct fnode *c = d->child; c; c = c->next) {
+        bool last = !c->next;
+        con_printf("%s%c%c%c ", prefix, last ? 0xC0 : 0xC3, 0xC4, 0xC4);
+        if (c->dir) con_cprintf(C_DIR, "%s\n", c->name); else con_printf("%s\n", c->name);
+        (*count)++;
+        if (c->dir && strlen(prefix) < 200) {
+            int pl = strlen(prefix);
+            strlcat(prefix, last ? "    " : "\xB3   ", 256);
+            tree_of(c, prefix, depth + 1, count);
+            prefix[pl] = 0;
+        }
+        if (esc_pressed()) return;
+    }
+}
+static void cmd_tree(const char *a) {
+    char arg[200]; next_arg(a, arg, sizeof arg);
+    struct fnode *d = arg[0] ? resolve(arg) : fs_lookup(cwd);
+    if (!d || !d->dir) { con_cprintf(C_ERR, "tree: there is no folder %s\n", arg); return; }
+    char p[256]; dos(d, p, sizeof p);
+    con_cprintf(C_DIR, "%s\n", p);
+    static char prefix[256]; prefix[0] = 0;
+    int n = 0;
+    tree_of(d, prefix, 0, &n);
+    con_cprintf(C_DIM, "%d thing%s\n", n, n == 1 ? "" : "s");
+}
+
+static int find_in(struct fnode *f, const char *text, bool show_name) {
+    if (!fs_load(f) || !f->data) return 0;
+    int hits = 0, ln = 1;
+    const char *s = (const char *)f->data, *end = s + f->size;
+    while (s < end) {
+        const char *e = s; while (e < end && *e != '\n') e++;
+        char line[200]; int l = MIN((int)(e - s), 199);
+        memcpy(line, s, l); line[l] = 0;
+        if (l && line[l - 1] == '\r') line[--l] = 0;
+        if (strcasestr(line, text)) {
+            if (show_name) con_cprintf(C_DIR, "%s ", f->name);
+            con_cprintf(C_DIM, "%4d: ", ln);
+            con_printf("%s\n", line);
+            hits++;
+        }
+        s = e + 1; ln++;
+    }
+    return hits;
+}
+static void cmd_find(const char *a) {
+    char text[100], where[200];
+    a = next_arg(a, text, sizeof text); next_arg(a, where, sizeof where);
+    if (!text[0]) { con_cprintf(C_ERR, "usage: find <text> [file or folder]   e.g. find hello notes.txt\n"); return; }
+    struct fnode *f = where[0] ? resolve(where) : fs_lookup(cwd);
+    if (!f) { con_cprintf(C_ERR, "find: can't find %s\n", where); return; }
+    int hits = 0;
+    if (!f->dir) hits = find_in(f, text, false);
+    else if (fs_load(f)) for (struct fnode *c = f->child; c; c = c->next) if (!c->dir && c->size < (1u << 20)) hits += find_in(c, text, true);
+    con_cprintf(hits ? C_OK : C_DIM, "%d line%s with \"%s\"\n", hits, hits == 1 ? "" : "s", text);
+}
+
+/* calc: + - * / % ^ and brackets, with decimals */
+static const char *cp; static bool calc_err;
+static double c_expr(void);
+static void c_space(void) { while (*cp == ' ') cp++; }
+static double c_atom(void) {
+    c_space();
+    if (*cp == '(') { cp++; double v = c_expr(); c_space(); if (*cp == ')') cp++; else calc_err = true; return v; }
+    if (*cp == '-') { cp++; return -c_atom(); }
+    if (*cp == '+') { cp++; return c_atom(); }
+    if (!isdigit(*cp) && *cp != '.') { calc_err = true; return 0; }
+    double v = 0, f = 0.1;
+    while (isdigit(*cp)) v = v * 10 + (*cp++ - '0');
+    if (*cp == '.') { cp++; while (isdigit(*cp)) { v += (*cp++ - '0') * f; f /= 10; } }
+    return v;
+}
+static double c_pow(void) {
+    double b = c_atom(); c_space();
+    if (*cp == '^') { cp++; double e = c_pow(); double r = 1; int n = (int)e; bool neg = n < 0; if (neg) n = -n; while (n--) r *= b; return neg ? 1 / r : r; }
+    return b;
+}
+static double c_term(void) {
+    double v = c_pow();
+    for (;;) {
+        c_space();
+        if (*cp == '*' || *cp == 'x') { cp++; v *= c_pow(); }
+        else if (*cp == '/') { cp++; double d = c_pow(); if (d == 0) calc_err = true; else v /= d; }
+        else if (*cp == '%') { cp++; double d = c_pow(); if (d == 0) calc_err = true; else v -= (double)(long long)(v / d) * d; }
+        else return v;
+    }
+}
+static double c_expr(void) {
+    double v = c_term();
+    for (;;) { c_space(); if (*cp == '+') { cp++; v += c_term(); } else if (*cp == '-') { cp++; v -= c_term(); } else return v; }
+}
+static void cmd_calc(const char *a) {
+    if (!a[0]) { con_cprintf(C_ERR, "usage: calc <sum>   e.g. calc (2 + 3) * 4.5\n"); return; }
+    cp = a; calc_err = false;
+    double v = c_expr(); c_space();
+    if (calc_err || *cp) { con_cprintf(C_ERR, "calc: I can't work that out (use numbers, + - * / %% ^ and brackets)\n"); return; }
+    bool neg = v < 0; if (neg) v = -v;
+    if (v > 1e15) { con_cprintf(C_ERR, "calc: that's too big\n"); return; }
+    u64 whole = (u64)v; u64 frac = (u64)((v - (double)whole) * 1000000.0 + 0.5);
+    if (frac >= 1000000) { whole++; frac -= 1000000; }
+    char f[8]; snprintf(f, sizeof f, "%06u", (u32)frac);
+    int l = 6; while (l && f[l - 1] == '0') f[--l] = 0;
+    con_cprintf(C_OK, "= %s%u%s%s\n", neg ? "-" : "", (u32)whole, l ? "." : "", f);
+}
+
+static void cmd_history(const char *a) {
+    (void)a; const char *s; int n = con_history(0, &s);
+    for (int i = 0; i < n; i++) { con_history(i, &s); con_cprintf(C_DIM, "%3d  ", i + 1); con_printf("%s\n", s); }
+}
+static void cmd_color(const char *a) {
+    static const char hexd[] = "0123456789abcdef";
+    if (strlen(a) != 2 || !strchr(hexd, tolower(a[0])) || !strchr(hexd, tolower(a[1])) || tolower(a[0]) == tolower(a[1])) {
+        con_cprintf(C_ERR, "usage: color <background><text>, two hex digits, e.g. color 0a (green on black), color 07 (back to normal)\n");
+        con_printf("0 black  1 blue  2 green  3 cyan  4 red  5 magenta  6 brown  7 grey\n8 dark grey  9 light blue  a light green  b light cyan  c light red  d pink  e yellow  f white\n");
+        return;
+    }
+    g_attr = (u8)((strchr(hexd, tolower(a[0])) - hexd) << 4 | (strchr(hexd, tolower(a[1])) - hexd));
+}
+static void cmd_uptime(const char *a) {
+    (void)a; u32 s = time_ms() / 1000;
+    con_printf("Up for %u:%02u:%02u (started in %u ms)\n", s / 3600, s / 60 % 60, s % 60, g_boot_ms);
+}
+static void cmd_hex(const char *a) {
+    char arg[200]; a = next_arg(a, arg, sizeof arg);
+    struct fnode *f = need(arg, "hex");
+    if (!f) return;
+    if (f->dir || !fs_load(f)) { con_cprintf(C_ERR, "hex: can't read %s\n", arg); return; }
+    u32 from = (u32)atoi(a), to = MIN(f->size, from + 512);
+    for (u32 o = from; o < to; o += 16) {
+        con_cprintf(C_DIM, "%08x  ", o);
+        for (u32 i = 0; i < 16; i++) { if (o + i < to) con_printf("%02x ", f->data[o + i]); else con_write("   "); }
+        con_write(" ");
+        for (u32 i = 0; i < 16 && o + i < to; i++) { u8 c = f->data[o + i]; con_putc(c >= 32 && c < 127 ? (char)c : '.'); }
+        con_putc('\n');
+    }
+    if (to < f->size) con_cprintf(C_DIM, "(%u more bytes: hex %s %u)\n", f->size - to, arg, to);
+}
+static void cmd_beep(const char *a) {
+    int hz = a[0] ? atoi(a) : 880;
+    beep((u32)CLAMP(hz, 40, 15000), 200);
+}
+
+/* for gui.c and scripts */
+struct fnode *sh_resolve(const char *path) { return resolve(path); }
+bool sh_abs_path(const char *in, char *out, int size) { return abs_path(in, out, size); }
+void sh_dos(struct fnode *n, char *out, int size) { dos(n, out, size); }
+void sh_run(char *line) { run(line); }
+
 /* Commands with help text are listed by help; the others are other names for them. */
 static const struct cmd cmds[] = {
     {"help", cmd_help, "Show the commands"},
@@ -306,6 +503,21 @@ static const struct cmd cmds[] = {
     {"del", cmd_del, "Delete a file or folder: del <name>"}, {"rm", cmd_del, NULL},
     {"copy", cmd_copy, "Copy a file: copy notes.txt C:"}, {"cp", cmd_copy, NULL},
     {"move", cmd_move, "Move or rename: move a.txt b.txt"}, {"mv", cmd_move, NULL}, {"ren", cmd_move, NULL},
+    {"edit", cmd_edit, "Edit a text file: edit notes.txt"},
+    {"run", cmd_run, "Run a script (one command a line): run hello.ohs"},
+    {"pause", cmd_pause, "Wait for a key (for scripts)"},
+    {"tree", cmd_tree, "A folder and everything in it: tree [folder]"},
+    {"find", cmd_find, "Find text in a file or folder: find hello notes.txt"},
+    {"hex", cmd_hex, "A file's bytes: hex file.bin [from]"},
+    {"calc", cmd_calc, "Work out a sum: calc (2 + 3) * 4.5"},
+    {"history", cmd_history, "The commands you typed"},
+    {"color", cmd_color, "Text colours: color 0a"}, {"colour", cmd_color, NULL},
+    {"uptime", cmd_uptime, "How long openHorizon has been running"},
+    {"beep", cmd_beep, "A beep from the PC speaker: beep [pitch]"},
+    {"disks", cmd_disks, "Disks and their partitions"},
+    {"format", cmd_format, "Make a drive an empty FAT32 drive: format C: [name]"},
+    {"install", cmd_install, "Install openHorizon on a hard disk (Sakura)"},
+    {"gui", cmd_gui, "The desktop: files, notes and Serenity apps"},
     {"reboot", cmd_reboot, "Restart the computer"},
     {"shutdown", cmd_shutdown, "Turn the computer off"},
 };
@@ -360,12 +572,25 @@ static void run(char *line) {
     if (!strcmp(name, "cd\\")) { cmd_cd("\\"); return; }
     for (int k = 0; k < ncmds(); k++)
         if (!strcmp(cmds[k].name, name)) { cmds[k].fn(args); return; }
+    {   /* a script typed by name: hello or hello.ohs */
+        char nm[200]; next_arg(line, nm, sizeof nm);
+        char with[210]; snprintf(with, sizeof with, "%s.ohs", nm);
+        struct fnode *f = resolve(with);
+        if (!f && strlen(nm) > 4 && !strcasecmp(nm + strlen(nm) - 4, ".ohs")) f = resolve(nm);
+        if (f && !f->dir) { run_script(f, nm); return; }
+    }
     con_cprintf(C_ERR, "There is no command called '%s'. Type help to see them.\n", name);
 }
 
 void shell_run(void) {
     banner();
     g_complete = complete;
+    drives_refresh();
+    for (int i = 2; i < 26; i++) {                       /* a drive with autorun.ohs: run it */
+        if (!letters[i]) continue;
+        struct fnode *f = fs_lookup_from(letters[i], "autorun.ohs");
+        if (f && !f->dir) { con_cprintf(C_DIM, "Running %c:\\autorun.ohs\n", 'A' + i); fs_path(letters[i], cwd, sizeof cwd); run_script(f, "autorun.ohs"); break; }
+    }
     char line[256];
     for (;;) {
         drives_refresh();

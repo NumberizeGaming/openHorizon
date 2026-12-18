@@ -2,11 +2,21 @@
 
 **The open-source base of [HorizonOS](https://github.com/NumberizeGaming/HorizonOS).**
 
-openHorizon is a small 32-bit operating system for x86 PCs, written from scratch in C and assembly. It boots from a CD image, starts a command line, and lets you work with files on a RAM disk and on FAT drives. That's all it does, on purpose.
+openHorizon is a small 32-bit operating system for x86 PCs, written from scratch in C and assembly. It boots from a CD image (or a hard disk, once installed), starts a command line, and lets you work with files on a RAM disk and on FAT drives. It also has a plain grayscale desktop that runs Serenity apps.
 
-HorizonOS has a desktop, a web browser, games, sound and networking. openHorizon is the part underneath: the boot loader, the kernel core, the drivers it needs to start and read disks, and a shell. Think of it like AOSP is to Android: a bare-bones base you can read, learn from, change and build your own system on.
+HorizonOS has a full desktop, a web browser, games, sound and networking. openHorizon is the part underneath: the boot loader, the kernel core, the drivers it needs to start and read disks, and a shell. Think of it like AOSP is to Android: a bare-bones base you can read, learn from, change and build your own system on.
 
 ![openHorizon starting up](screenshots/boot.png)
+
+## New in 1.1
+
+- **A desktop.** Type `gui` for a simple black, white and grey desktop with a mouse: Files, a text reader, About, and Serenity apps (made in Serenity Studio), which run in their own colours.
+- **Install to a hard disk.** `install` is the text version of HorizonOS's Sakura Installer. It puts openHorizon on a partition, on free space or on a whole disk, and adds the Sakura boot menu, so you can pick a system when the PC starts.
+- **A text editor.** `edit notes.txt` opens a full-screen editor with find, go to line, and cut and paste lines.
+- **Scripts.** Put one command per line in a `.ohs` file and type its name, or use `run`. A drive with `autorun.ohs` on it runs that script at startup.
+- **More commands:** `tree`, `find`, `calc`, `hex`, `history`, `color`, `uptime`, `beep`, `disks` and `format`.
+
+![The openHorizon desktop](screenshots/desktop.png)
 
 ## What's in it
 
@@ -19,9 +29,12 @@ HorizonOS has a desktop, a web browser, games, sound and networking. openHorizon
   - ISO 9660 (CDs), read-only.
   - A RAM disk.
 - **Console**: 80x25 text with colours and 1000 lines of scrollback.
-- **Shell**: drive letters, command history and Tab completion.
+- **Shell**: drive letters, command history, Tab completion and scripts.
+- **Editor**: a full-screen text editor.
+- **Desktop**: VESA graphics, a PS/2 mouse, windows, Files and the Serenity language.
+- **Installer**: Sakura, with its boot menu, for MBR hard disks.
 
-The whole system is about 3,300 lines, and the kernel is 54 KB.
+The whole system is about 7,500 lines (1,700 of them are the Serenity language), and the kernel is 187 KB.
 
 ## The commands
 
@@ -45,6 +58,21 @@ The whole system is about 3,300 lines, and the kernel is 54 KB.
 | `del <name>` | Delete a file or folder (also `rm`) |
 | `copy <file> <where>` | Copy a file (also `cp`) |
 | `move <from> <to>` | Move or rename (also `mv`, `ren`) |
+| `edit <file>` | Edit a text file |
+| `run <script>` | Run a script (or type its name) |
+| `pause` | Wait for a key (for scripts) |
+| `tree [folder]` | A folder and everything in it |
+| `find <text> [where]` | Find lines with that text in a file or folder |
+| `hex <file> [from]` | A file's bytes |
+| `calc <sum>` | Work out a sum: `calc (2 + 3) * 4.5` |
+| `history` | The commands you typed |
+| `color <bg><fg>` | Text colours: `color 0a` |
+| `uptime` | How long it has been running |
+| `beep [pitch]` | A beep from the PC speaker |
+| `disks` | Disks and their partitions |
+| `format C: [name]` | Make a drive an empty FAT32 drive |
+| `install` | Install openHorizon on a hard disk |
+| `gui`, `gui run <app.ser>` | The desktop, or the desktop with an app running |
 | `reboot`, `shutdown` | Restart or turn off |
 
 `R:` is the RAM disk, which empties when you restart. Your drives get letters from `C:` up. Files you save there are kept.
@@ -55,6 +83,10 @@ The whole system is about 3,300 lines, and the kernel is 54 KB.
 - PgUp/PgDn: scroll back through the screen.
 - Ctrl+C: cancel the line.
 
+**In the editor:** Ctrl+S saves, Ctrl+F finds, Ctrl+G goes to a line, Ctrl+K cuts a line, Ctrl+U puts it back, Esc leaves.
+
+**On the desktop:** double-click to open; drag windows by their title bar; the wheel and the arrow keys scroll; Ctrl+W closes a window; "Back to shell" at the top returns to the command line.
+
 ## Try it
 
 Download `openHorizon.iso` from the [releases](https://github.com/NumberizeGaming/openHorizon/releases), or build it yourself (below). Then boot it in any of these:
@@ -64,6 +96,10 @@ Download `openHorizon.iso` from the [releases](https://github.com/NumberizeGamin
 - **A real PC:** write the ISO to a USB stick and boot from it. This needs legacy BIOS boot (CSM), not UEFI.
 
 To see a drive, add a FAT-formatted disk to the virtual machine. In QEMU, that's `-drive file=disk.img,format=raw`.
+
+For the desktop, give it 64 MB or more: `qemu-system-i386 -cdrom openHorizon.iso -m 128`.
+
+**Installing:** add an empty disk (for example `qemu-img create disk.img 512M`), boot the CD, type `install` and follow the steps. Then start the virtual machine from the disk alone.
 
 ## Build it
 
@@ -84,7 +120,11 @@ If both are on your PATH, `.\build.ps1` is enough. The result is `openHorizon.is
 
 ```
 boot/
-  boot.asm      the boot loader (16-bit real mode -> 32-bit protected mode)
+  boot.asm      the boot loader (16-bit real mode -> 32-bit protected mode);
+                built with -DHDD it starts from a hard-disk partition
+  mbr.asm       the Sakura boot menu (the disk's first sectors)
+  vbr.asm       the boot sector of an installed partition
+  sakura.asm    puts those three into the kernel for the install command
   iso.asm       builds the bootable CD image around it
 kernel/
   entry.asm     kernel entry point and interrupt stubs
@@ -101,8 +141,13 @@ kernel/
 shell/
   startup.c     kmain() and the startup log
   console.c     the text screen, keyboard input and line editor
-  shell.c       the commands
+  shell.c       the commands and scripts
+  edit.c        the text editor
+  install.c     disks, format and install (Sakura)
+  gui.c         the desktop: graphics, the mouse, windows, Files, Serenity apps
   oh.h          declarations for the shell side
+serenity/
+  serenity.c    the Serenity language (the same one HorizonOS and Serenity Studio use)
 build.ps1       the build
 ```
 
@@ -132,7 +177,7 @@ static void cmd_hello(const char *args) {
 **Renaming your system:** change `OS_NAME` and `OS_VERSION` in `kernel/kernel.h`. For the startup screen, also change `msg_title` in `boot/boot.asm`.
 
 **Bigger additions:** HorizonOS's code shows how. Its editions add:
-- a graphical desktop with windows (VESA graphics);
+- a full desktop with a taskbar, apps and themes;
 - a network card driver with TCP/IP and HTTPS;
 - sound cards with WAV and MP3;
 - its own USB driver;

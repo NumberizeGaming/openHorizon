@@ -21,14 +21,22 @@ function Invoke-Tool([string]$exe, [string[]]$toolArgs, [string]$what) {
     if ($LASTEXITCODE -ne 0) { throw "$what failed" }
 }
 
-# 1. The kernel: kernel/ (the core) and shell/ (console, shell, startup),
-#    compiled for 32-bit x86 with no operating system underneath.
+# 1. The Sakura pieces the install command writes to a hard disk: the boot
+#    menu, the partition's boot sector and the hard-disk version of the loader.
+Invoke-Tool $Nasm @("-f", "bin", "-DOPENHORIZON", "boot/mbr.asm", "-o", "build/sakura-mbr.bin") "mbr.asm"
+Invoke-Tool $Nasm @("-f", "bin", "-DOPENHORIZON", "-DLOADER_COUNT=12", "boot/vbr.asm", "-o", "build/sakura-vbr.bin") "vbr.asm"
+Invoke-Tool $Nasm @("-f", "bin", "-DHDD", "boot/boot.asm", "-o", "build/sakura-loader.bin") "boot.asm (hard disk)"
+Invoke-Tool $Nasm @("-f", "elf32", "-i", "build/", "boot/sakura.asm", "-o", "build/sakura.o") "sakura.asm"
+
+# 2. The kernel: kernel/ (the core), shell/ (console, shell, editor, desktop)
+#    and serenity/ (the Serenity language), for 32-bit x86 with no operating
+#    system underneath.
 $cflags = @("-target", "x86-freestanding-none", "-mcpu=i686", "-ffreestanding", "-fno-stack-protector",
-            "-fno-pic", "-O2", "-Wall", "-Wno-unused-function", "-fno-sanitize=all", "-Ikernel", "-Ishell", "-c")
+            "-fno-pic", "-O2", "-Wall", "-Wno-unused-function", "-fno-sanitize=all", "-Ikernel", "-Ishell", "-Iserenity", "-c")
 Invoke-Tool $Nasm @("-f", "bin", "kernel/bios16.asm", "-o", "build/bios16.bin") "bios16.asm"
 Invoke-Tool $Nasm @("-f", "elf32", "-i", "build/", "kernel/entry.asm", "-o", "build/entry.o") "entry.asm"
-$objs = @("build/entry.o")
-foreach ($src in @(Get-ChildItem kernel/*.c) + @(Get-ChildItem shell/*.c)) {
+$objs = @("build/entry.o", "build/sakura.o")
+foreach ($src in @(Get-ChildItem kernel/*.c) + @(Get-ChildItem shell/*.c) + @(Get-ChildItem serenity/*.c)) {
     $obj = "build/" + $src.BaseName + ".o"
     Invoke-Tool $Zig (@("cc") + $cflags + @($src.FullName, "-o", $obj)) $src.Name
     $objs += $obj
@@ -37,7 +45,7 @@ Invoke-Tool $Zig (@("cc", "-target", "x86-freestanding-none", "-mcpu=i686", "-no
                     "-T", "kernel/link.ld", "-Wl,--build-id=none", "-o", "build/kernel.elf") + $objs) "link"
 Invoke-Tool $Zig @("objcopy", "-O", "binary", "build/kernel.elf", "build/kernel.raw") "objcopy"
 
-# 2. The boot loader, told how many CD sectors the kernel takes and its
+# 3. The boot loader, told how many CD sectors the kernel takes and its
 #    checksum (the dword sum), so it can check the copy it loads.
 $kern = [IO.File]::ReadAllBytes("$PSScriptRoot/build/kernel.raw")
 $sectors = [math]::Ceiling($kern.Length / 2048)
@@ -49,7 +57,7 @@ $sum = [uint32]($sum % 4294967296)
 Invoke-Tool $Nasm @("-f", "bin", "-DBOOT_LBA=24", "-DKERNEL_SECTORS=$sectors", ("-DKERNEL_SUM=0x{0:X8}" -f $sum),
                     "boot/boot.asm", "-o", "build/boot.bin") "boot loader"
 
-# 3. Boot loader + kernel, then the CD image around them.
+# 4. Boot loader + kernel, then the CD image around them.
 $boot = [IO.File]::ReadAllBytes("$PSScriptRoot/build/boot.bin")
 $img = New-Object byte[] ($boot.Length + $padded.Length)
 [Array]::Copy($boot, $img, $boot.Length)

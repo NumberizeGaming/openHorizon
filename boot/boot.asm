@@ -13,20 +13,59 @@
 bits 16
 org 0x7C00
 
+%ifdef HDD
+; -DHDD (openHorizon's install command): the same loader for a hard-disk
+; partition. The Sakura boot sector (vbr.asm, built with -DLOADER_COUNT=12)
+; loads all 12 of its 512-byte sectors to 7C00 and jumps here with DL = the
+; drive and EBX = where the partition starts. The kernel sits at sector
+; KERNEL_OFF of the partition; the installer writes its length into hdd_ksec.
+SECTOR          equ 512
+LOADER_SECTORS  equ 12
+KERNEL_OFF      equ 48
+%define KERNEL_SECTORS 1
+%define BOOT_LBA 0
+%define KSEC word [hdd_ksec]
+%else
 SECTOR          equ 2048
 LOADER_SECTORS  equ 3               ; the startup screen needs the room
+%define KSEC KERNEL_SECTORS
+%endif
 BOOTINFO        equ 0x0800
 E820_BUF        equ 0x0500          ; up to 32 entries x 24 bytes
 FONT_BUF        equ 0x1000          ; 256 x 16 bytes
 LOAD_SEG        equ 0x1000          ; 64 KB bounce buffer at 0x10000
 KERNEL_PHYS     equ 0x100000
+%ifdef HDD
+CHUNK           equ 64              ; disk sectors per read (32 KB)
+%else
 CHUNK           equ 16              ; CD sectors per read (32 KB)
+%endif
 
 %ifndef KERNEL_SECTORS
   %error "KERNEL_SECTORS must be defined"
 %endif
 
 start:
+%ifdef HDD
+        jmp     short hdd_entry
+        db      "SKRA"                  ; the installer looks for this
+hdd_ksec:       dw 0                    ; kernel length in 512-byte sectors (patched)
+part_base:      dd 0
+hdd_entry:
+        jmp     0x0000:hdd_stage1
+hdd_stage1:
+        cli
+        xor     ax, ax
+        mov     ds, ax
+        mov     es, ax
+        mov     ss, ax
+        mov     sp, 0x7C00
+        sti
+        cld
+        mov     [boot_drive], dl
+        mov     [part_base], ebx
+        jmp     stage2                  ; vbr.asm already loaded all of us
+%endif
         jmp     0x0000:stage1
 stage1:
         cli
@@ -94,7 +133,11 @@ dap_count:      dw 1
 dap_off:        dw 0
 dap_seg:        dw 0
 dap_lba:        dd 0, 0
+%ifdef HDD
+msg_disk:       db 13, 10, "openHorizon: disk read error.", 0
+%else
 msg_disk:       db 13, 10, "openHorizon: CD read error.", 0
+%endif
 
         times SECTOR - ($ - $$) db 0
 
@@ -133,9 +176,18 @@ stage2:
         call    enter_unreal
 
         ; ---- kernel -> 1 MB ----
+%ifdef HDD
+        mov     eax, [part_base]
+        add     eax, KERNEL_OFF
+        mov     [dap_lba], eax
+        mov     dword [dest], KERNEL_PHYS
+        mov     ax, [hdd_ksec]
+        mov     [left], ax
+%else
         mov     dword [dap_lba], BOOT_LBA + LOADER_SECTORS
         mov     dword [dest], KERNEL_PHYS
         mov     word [left], KERNEL_SECTORS
+%endif
 .chunk: mov     cx, [left]
         test    cx, cx
         jz      .loaded
@@ -148,7 +200,11 @@ stage2:
         call    read_sectors
         call    enter_unreal            ; the BIOS may have reloaded FS
         movzx   ecx, cx
+%ifdef HDD
+        shl     ecx, 7                  ; dwords = sectors * 512 / 4
+%else
         shl     ecx, 9                  ; dwords = sectors * 2048 / 4
+%endif
         mov     esi, LOAD_SEG * 16
         mov     edi, [dest]
 .cp:    mov     eax, [fs:esi]
@@ -260,7 +316,13 @@ stage2:
         movzx   eax, dh
         mov     [BOOTINFO + 48], eax
         mov     dword [BOOTINFO + 28], FONT_BUF
+%ifdef HDD
+        movzx   eax, word [hdd_ksec]
+        shl     eax, 9
+        mov     [BOOTINFO + 32], eax
+%else
         mov     dword [BOOTINFO + 32], KERNEL_SECTORS * SECTOR
+%endif
         movzx   eax, byte [boot_drive]
         mov     [BOOTINFO + 36], eax
         mov     eax, [e820_count]
@@ -548,12 +610,12 @@ tm_bar:                                 ; [#####.....]  done KB of total KB
         call    tm_goto
         mov     al, '['
         call    tm_putc
-        mov     ax, KERNEL_SECTORS
+        mov     ax, KSEC
         sub     ax, [left]
         mov     [done_s], ax
         mov     cx, BAR_CELLS
         mul     cx
-        mov     cx, KERNEL_SECTORS
+        mov     cx, KSEC
         div     cx
         mov     bx, ax                          ; filled cells
         xor     cx, cx
@@ -574,11 +636,20 @@ tm_bar:                                 ; [#####.....]  done KB of total KB
         mov     al, ' '
         call    tm_putc
         movzx   eax, word [done_s]
+%ifdef HDD
+        shr     eax, 1                  ; KB = sectors / 2
+%else
         shl     eax, 1
+%endif
         call    tm_dec
         mov     si, msg_of
         call    tm_puts
+%ifdef HDD
+        movzx   eax, word [hdd_ksec]
+        shr     eax, 1
+%else
         mov     eax, KERNEL_SECTORS * 2
+%endif
         call    tm_dec
         mov     si, msg_kb
         call    tm_puts
@@ -590,13 +661,17 @@ tm_bar:                                 ; [#####.....]  done KB of total KB
 tm_attr:        db 0x07
 bar_pos:        dw 0
 done_s:         dw 0
-msg_title:      db "openHorizon 1.0", 0
+msg_title:      db "openHorizon 1.1", 0
 msg_title2:     db "starting up", 0
 msg_ok:         db "[  OK  ] ", 0
 msg_busy:       db "[ .... ] ", 0
 msg_fail:       db "[ FAIL ] ", 0
 msg_from:       db "Started from BIOS drive ", 0
+%ifdef HDD
+msg_from2:      db "h (the hard disk)", 10, 0
+%else
 msg_from2:      db "h (the CD, or the USB stick holding it)", 10, 0
+%endif
 msg_a20:        db "A20 gate on: memory above 1 MB can be used", 10, 0
 msg_copy:       db "Copying openHorizon into memory    ", 0
 msg_copied:     db "Copied openHorizon to 1 MB         ", 0

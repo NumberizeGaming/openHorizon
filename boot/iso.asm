@@ -141,7 +141,7 @@ pvd:    db      1, "CD001", 1, 0
 
 ; ---------------------------------------------------------------------
         sector  LBA_README
-readme: db      "openHorizon 1.0", 13, 10
+readme: db      "openHorizon 1.1", 13, 10
         db      "===============", 13, 10, 13, 10
         db      "The open-source base of HorizonOS: a small 32-bit command-line", 13, 10
         db      "operating system for x86 PCs, written in C. MIT licence.", 13, 10, 13, 10

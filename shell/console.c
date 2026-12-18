@@ -35,6 +35,8 @@ static void redraw(void) {
     hw_cursor();
 }
 
+void con_redraw(void) { back = 0; redraw(); }   /* after a full-screen program (edit) */
+
 void con_init(int start_row) {
     /* keep what the loader printed: it becomes the first lines */
     start_row = CLAMP(start_row, 0, ROWS - 1);
@@ -193,3 +195,6 @@ bool con_ask(const char *q) {
         if (k == 'n' || k == 'N' || k == KEY_ESC) { con_write("no\n"); return false; }
     }
 }
+
+/* the commands typed so far, oldest first (history) */
+int con_history(int i, const char **s) { if (i < 0 || i >= nhist) return 0; *s = hist[i]; return nhist; }

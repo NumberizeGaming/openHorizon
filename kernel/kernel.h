@@ -29,7 +29,7 @@ typedef __builtin_va_list  va_list;
 #define ARRAY_LEN(a) (sizeof(a) / sizeof((a)[0]))
 
 #define OS_NAME    "openHorizon"
-#define OS_VERSION "1.0"
+#define OS_VERSION "1.1"
 
 /* ---- port I/O ---- */
 static inline void outb(u16 p, u8 v)  { __asm__ volatile("outb %0, %1" :: "a"(v), "Nd"(p)); }
