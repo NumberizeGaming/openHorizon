@@ -1,5 +1,3 @@
 build/
 *.iso
 
-studio/build/
-*.exe

@@ -15,7 +15,7 @@ HorizonOS has a full desktop, a web browser, games, sound and networking. openHo
 - **A text editor.** `edit notes.txt` opens a full-screen editor with find, go to line, and cut and paste lines.
 - **Scripts.** Put one command per line in a `.ohs` file and type its name, or use `run`. A drive with `autorun.ohs` on it runs that script at startup.
 - **More commands:** `tree`, `find`, `calc`, `hex`, `history`, `color`, `uptime`, `beep`, `disks` and `format`.
-- **Serenity Studio for Windows** ([studio/](studio/)): write Serenity apps on Windows; Run opens them in openHorizon's own desktop, built for Windows.
+- **Serenity Studio for Windows** ([its own repo](https://github.com/NumberizeGaming/SerenityStudio)): write Serenity apps on Windows; Run opens them in openHorizon's own desktop, built for Windows from `shell/gui.c` with `-DOH_HOSTED`.
 
 ![The openHorizon desktop](screenshots/desktop.png)
 
@@ -149,7 +149,6 @@ shell/
   oh.h          declarations for the shell side
 serenity/
   serenity.c    the Serenity language (the same one HorizonOS and Serenity Studio use)
-studio/          Serenity Studio for Windows (see its README)
 build.ps1       the build
 ```
 
