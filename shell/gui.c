@@ -10,6 +10,17 @@
 #include "oh.h"
 #include "serenity.h"
 
+/* Serenity Studio for Windows builds this file too (-DOH_HOSTED): the same
+   desktop, with Windows standing in for the graphics card, mouse and timer
+   (see the ohg_ functions at the end). */
+#ifdef OH_HOSTED
+#define BACK_LABEL "Back to Studio"
+#define LEAVE_NAME "Studio"
+#else
+#define BACK_LABEL "Back to shell"
+#define LEAVE_NAME "Shell"
+#endif
+
 /* ---------------------------------------------------------------- colours */
 #define C_BLACK  0x000000
 #define C_INK    0x1A1A1A
@@ -55,6 +66,7 @@ static void ring(int cx, int cy, int r, int t, u32 c) {           /* the openHor
     }
 }
 
+#ifndef OH_HOSTED
 /* ---------------------------------------------------------------- VESA graphics */
 #define VBE_SEG 0x1000                          /* the disk transfer buffer at 0x10000: free while we ask */
 static u16 vbe_mode;
@@ -158,6 +170,7 @@ void beep(u32 hz, u32 ms) {
     u32 t = time_ms(); while (time_ms() - t < ms) hlt();
     outb(0x61, inb(0x61) & ~3);
 }
+#endif /* OH_HOSTED */
 
 /* ---------------------------------------------------------------- windows */
 #define TOP_H   26
@@ -567,7 +580,7 @@ static void msg_paint(struct gwin *g) {
 
 /* ---------------------------------------------------------------- the desktop */
 struct icon { const char *name; int kind; };
-static const struct icon icons[] = { { "Files", 0 }, { "Read me", 1 }, { "About", 2 }, { "Shell", 3 } };
+static const struct icon icons[] = { { "Files", 0 }, { "Read me", 1 }, { "About", 2 }, { LEAVE_NAME, 3 } };
 #define ICON_X 24
 #define ICON_Y (TOP_H + 24)
 #define ICON_STEP 92
@@ -607,7 +620,7 @@ static void draw_desktop(void) {
     static const char *const mons[] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
     char c[40]; snprintf(c, sizeof c, "%s %d %s  %02d:%02d", days[t.wday % 7], t.day, mons[CLAMP(t.month, 1, 12) - 1], t.hour, t.min);
     text(W - 12 - (int)strlen(c) * 8, 5, c, C_WHITE);
-    text(W / 2 - 52, 5, "Back to shell", C_LIGHT);
+    text(W / 2 - (int)strlen(BACK_LABEL) * 4, 5, BACK_LABEL, C_LIGHT);
 }
 static void draw_window(struct gwin *g, bool focused) {
     int x = g->x, y = g->y - TITLE_H, w = g->w, h = g->h + TITLE_H;
@@ -638,15 +651,18 @@ static const char *const arrow[] = {
     "X.X X..X    ", "XX  X..X    ", "X    X..X   ", "     X..X   ", "      XX    " };
 static int cur_x = -100, cur_y = -100;
 static void present(void) {
+    if (!fb) return;                                              /* Studio shows bb itself */
     for (int y = 0; y < H; y++) memcpy(fb + y * pitch, bb + y * W, W * 4);
     cur_x = -100;
 }
 static void cursor_restore(void) {
+    if (!fb) return;
     if (cur_x < -50) return;
     for (int y = 0; y < 17; y++) { int sy = cur_y + y; if (sy < 0 || sy >= H) continue;
         for (int x = 0; x < 12; x++) { int sx = cur_x + x; if (sx >= 0 && sx < W) fb[sy * pitch + sx] = bb[sy * W + sx]; } }
 }
 static void cursor_draw(void) {
+    if (!fb) return;
     cur_x = mx; cur_y = my;
     for (int y = 0; y < 17; y++) { int sy = my + y; if (sy >= H) break;
         for (int x = 0; x < 12; x++) { int sx = mx + x; if (sx >= W) break; char c = arrow[y][x];
@@ -785,6 +801,7 @@ static void on_key(int k, int mods) {
     }
 }
 
+#ifndef OH_HOSTED
 void cmd_gui(const char *a) {
     char first[300] = "";
     while (*a == ' ') a++;
@@ -849,3 +866,38 @@ void cmd_gui(const char *a) {
     vbe_stop();
     con_redraw();
 }
+#endif /* OH_HOSTED */
+
+#ifdef OH_HOSTED
+/* ---------------------------------------------------------------- for Serenity Studio for Windows */
+void ohg_start(u32 *buf, int w, int h, const u8 *fnt) {
+    bb = buf; fb = NULL; W = w; H = h; pitch = w; font = fnt;
+    mx = W / 2; my = H / 2; mbtn = 0; leave = false; nwin = 0; drag = NULL; pressed_in = NULL;
+    hover_icon = -1; last_click_item = -1; dirty = true;
+}
+void ohg_open(const char *path) { ser_open(path); }
+void ohg_readme(void) { open_icon(1); }
+void ohg_mouse(int x, int y) { if (x == mx && y == my) return; mx = CLAMP(x, 0, W - 1); my = CLAMP(y, 0, H - 1); on_move(); }
+void ohg_button(bool down) {
+    if (down && !(mbtn & 1)) { mbtn |= 1; on_down(); }
+    else if (!down && (mbtn & 1)) { mbtn &= ~1; on_up(); }
+}
+void ohg_wheel(int n) { on_wheel(n); }
+void ohg_key(int k, int mods) { on_key(k, mods); }
+bool ohg_turn(void) {                                          /* apps run, the clock; true if bb changed */
+    for (int i = 0; i < nwin; i++) {
+        struct gwin *g = wins[i];
+        if (g->kind != W_SER) continue;
+        if (g->quitting) { close_win(g); i--; continue; }
+        ser_tick(g);
+    }
+    static u32 last_min = 0xFFFFFFFF;
+    u32 now = time_ms();
+    if (now / 60000 != last_min) { last_min = now / 60000; dirty = true; }
+    if (!dirty) return false;
+    compose();
+    return true;
+}
+bool ohg_leave(void) { return leave; }
+void ohg_stop(void) { for (int i = nwin - 1; i >= 0; i--) close_win(wins[i]); }
+#endif
