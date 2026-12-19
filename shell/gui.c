@@ -98,11 +98,13 @@ static bool vbe_start(void) {
     memset(&r, 0, sizeof r); r.eax = 0x4F02; r.ebx = (u32)best | 0x4000;
     if (!bios_int(0x10, &r) || (r.eax & 0xFFFF) != 0x004F) return false;
     vbe_mode = (u16)best; fb = (u32 *)(uptr)best_fb; W = bw; H = bh; pitch = bp / 4;
+    g_graphics = true;
     return true;
 }
 static void vbe_stop(void) {
     struct biosregs r; memset(&r, 0, sizeof r); r.eax = 0x0003;
     bios_int(0x10, &r);
+    g_graphics = false;
     outb(0x3D4, 0x0A); outb(0x3D5, 13); outb(0x3D4, 0x0B); outb(0x3D5, 14);
 }
 

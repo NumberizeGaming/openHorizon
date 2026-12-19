@@ -522,7 +522,7 @@ pdap:           db 0x10, 0
 pdap_lba:       dd 0, 0
 s_bar:          db 0x04, " Sakura boot menu", 0
 %ifdef OPENHORIZON
-s_bar2:         db "openHorizon 1.1 ", 0x04, 0
+s_bar2:         db "openHorizon 1.1.1 ", 0x04, 0
 %else
 s_bar2:         db "HorizonOS 2.0 ", 0x04, 0
 %endif

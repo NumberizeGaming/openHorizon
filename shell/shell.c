@@ -286,6 +286,7 @@ static void cmd_move(const char *a) {
 
 /* ---- power ---- */
 static void cmd_reboot(const char *a) { (void)a; con_cprintf(C_DIM, "Restarting...\n"); sys_reboot(); }
+static void cmd_crash(const char *a) { (void)a; __asm__ volatile("ud2"); }   /* to see the Kernel Error screen */
 static void cmd_shutdown(const char *a) { (void)a; con_cprintf(C_DIM, "Turning off...\n"); sys_shutdown(); }
 
 /* ---- openHorizon 1.1: more commands ---- */
@@ -518,6 +519,7 @@ static const struct cmd cmds[] = {
     {"format", cmd_format, "Make a drive an empty FAT32 drive: format C: [name]"},
     {"install", cmd_install, "Install openHorizon on a hard disk (Sakura)"},
     {"gui", cmd_gui, "The desktop: files, notes and Serenity apps"},
+    {"crash", cmd_crash, NULL},
     {"reboot", cmd_reboot, "Restart the computer"},
     {"shutdown", cmd_shutdown, "Turn the computer off"},
 };

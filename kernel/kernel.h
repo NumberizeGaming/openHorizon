@@ -29,7 +29,7 @@ typedef __builtin_va_list  va_list;
 #define ARRAY_LEN(a) (sizeof(a) / sizeof((a)[0]))
 
 #define OS_NAME    "openHorizon"
-#define OS_VERSION "1.1"
+#define OS_VERSION "1.1.1"
 
 /* ---- port I/O ---- */
 static inline void outb(u16 p, u8 v)  { __asm__ volatile("outb %0, %1" :: "a"(v), "Nd"(p)); }
@@ -98,6 +98,7 @@ void  rtc_read(struct rtc_time *t);
 void  sys_reboot(void);
 void  sys_shutdown(void);
 void  panic(const char *fmt, ...);
+extern volatile bool g_graphics;   /* the desktop is in a graphics mode */
 u32   pci_read(u32 bus, u32 dev, u32 fn, u32 reg);
 void  pci_write(u32 bus, u32 dev, u32 fn, u32 reg, u32 val);
 void  cpu_info(char *vendor, char *brand);

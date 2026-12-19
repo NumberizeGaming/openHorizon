@@ -661,7 +661,7 @@ tm_bar:                                 ; [#####.....]  done KB of total KB
 tm_attr:        db 0x07
 bar_pos:        dw 0
 done_s:         dw 0
-msg_title:      db "openHorizon 1.1", 0
+msg_title:      db "openHorizon 1.1.1", 0
 msg_title2:     db "starting up", 0
 msg_ok:         db "[  OK  ] ", 0
 msg_busy:       db "[ .... ] ", 0

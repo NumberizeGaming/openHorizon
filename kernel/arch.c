@@ -37,27 +37,67 @@ void serial_puts(const char *s) {
 static void text_screen(u8 attr, const char *lines[], int n) {
     volatile u16 *v = (volatile u16 *)0xB8000;
     for (int i = 0; i < 80 * 25; i++) v[i] = (u16)(' ' | attr << 8);
-    for (int l = 0; l < n; l++)
+    for (int l = 0; l < n && lines; l++)
         for (int x = 0; lines[l][x] && x < 76; x++) v[(4 + l * 2) * 80 + 2 + x] = (u16)((u8)lines[l][x] | attr << 8);
     outb(0x3D4, 0x0A); outb(0x3D5, 0x20);       /* hide the cursor */
 }
 
-/* ---- panic: a blue text screen ---- */
-void panic(const char *fmt, ...) {
+/* ---- panic: the "Kernel Error" screen, black and quiet ---- */
+volatile bool g_graphics;                       /* set while the desktop has a graphics mode */
+
+static void put_at(int row, int col, u8 attr, const char *s) {
+    volatile u16 *v = (volatile u16 *)0xB8000;
+    for (int x = 0; s[x] && col + x < 80; x++) v[row * 80 + col + x] = (u16)((u8)s[x] | attr << 8);
+}
+
+static void kernel_error(const char *reason, const struct frame *f, u32 ebp, u32 eip) {
+    static bool once;
     cli();
-    char msg[256];
-    va_list ap; va_start(ap, fmt); vsnprintf(msg, sizeof msg, fmt, ap); va_end(ap);
-    serial_puts("PANIC: "); serial_puts(msg); serial_puts("\n");
-    const char *lines[] = { ":(  openHorizon ran into a problem.", msg, "Restart the computer to continue." };
-    text_screen(0x1F, lines, 3);
+    if (once) for (;;) hlt();                   /* failed while failing: stay quiet */
+    once = true;
+    serial_puts("Kernel Error: "); serial_puts(reason); serial_puts("\n");
+    if (g_graphics) {                           /* back to the text screen */
+        struct biosregs r; memset(&r, 0, sizeof r); r.eax = 0x0003;
+        bios_int(0x10, &r);
+        cli();
+    }
+    text_screen(0x07, NULL, 0);
+    char t[96];
+    put_at(3, 34, 0x04, "Kernel Error");
+    put_at(5, (80 - (int)strlen(reason)) / 2, 0x07, reason);
+    snprintf(t, sizeof t, "EIP 0x%08x   ESP 0x%08x   EBP 0x%08x", eip, f ? (u32)(uptr)f + sizeof *f - 8 : 0, ebp);
+    put_at(8, 14, 0x08, t);
+    if (f) {
+        snprintf(t, sizeof t, "EAX 0x%08x   EBX 0x%08x   ECX 0x%08x", f->eax, f->ebx, f->ecx);
+        put_at(9, 14, 0x08, t);
+        snprintf(t, sizeof t, "EDX 0x%08x   ESI 0x%08x   EDI 0x%08x", f->edx, f->esi, f->edi);
+        put_at(10, 14, 0x08, t);
+        snprintf(t, sizeof t, "ERR 0x%08x   FLG 0x%08x   CS  0x%08x", f->err, f->eflags, f->cs);
+        put_at(11, 14, 0x08, t);
+    }
+    /* the calls that led here, newest first */
+    int row = 13;
+    for (int i = 0; i < 8 && ebp >= 0x1000 && ebp < 0x4000000 && !(ebp & 3); i++) {
+        const u32 *p = (const u32 *)(uptr)ebp;
+        if (!p[1]) break;
+        snprintf(t, sizeof t, "0x%08x", p[1]);
+        put_at(row++, 35, 0x08, t);
+        if (p[0] <= ebp) break;
+        ebp = p[0];
+    }
+    put_at(23, 27, 0x04, "The system has been halted.");
     for (;;) hlt();
+}
+
+void panic(const char *fmt, ...) {
+    char msg[64];
+    va_list ap; va_start(ap, fmt); vsnprintf(msg, sizeof msg, fmt, ap); va_end(ap);
+    kernel_error(msg, NULL, (u32)(uptr)__builtin_frame_address(0), (u32)(uptr)__builtin_return_address(0));
 }
 
 void isr_dispatch(struct frame *f) {
     if (f->num < 32) {
-        panic("%s (exception %u) at EIP=%08x, error %x, EAX=%x EBX=%x ECX=%x EDX=%x",
-              f->num < ARRAY_LEN(exc_names) ? exc_names[f->num] : "CPU exception",
-              f->num, f->eip, f->err, f->eax, f->ebx, f->ecx, f->edx);
+        kernel_error(f->num < ARRAY_LEN(exc_names) ? exc_names[f->num] : "CPU exception", f, f->ebp, f->eip);
     }
     int irq = f->num - 32;
     if (irq == 0) g_ticks++;

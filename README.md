@@ -8,6 +8,10 @@ HorizonOS has a full desktop, a web browser, games, sound and networking. openHo
 
 ![openHorizon starting up](screenshots/boot.png)
 
+## New in 1.1.1
+
+- A **Kernel Error** screen with the memory addresses, if the kernel ever fails (the hidden `crash` command shows it).
+
 ## New in 1.1
 
 - **A desktop.** Type `gui` for a simple black, white and grey desktop with a mouse: Files, a text reader, About, and Serenity apps (made in Serenity Studio), which run in their own colours.
