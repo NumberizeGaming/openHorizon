@@ -8,6 +8,10 @@ HorizonOS has a full desktop, a web browser, games, sound and networking. openHo
 
 ![openHorizon starting up](screenshots/boot.png)
 
+## New in 1.2.1
+
+- **The `purge` command.** Erases everything in memory and restarts the system, for when openHorizon is in a state it cannot recover from; the restart refreshes it. It counts down 5 seconds first (any key cancels). Files that live only in memory are lost.
+
 ## New in 1.2
 
 ![The startup animation](screenshots/startup.png)
@@ -88,6 +92,7 @@ The whole system is about 7,500 lines (1,700 of them are the Serenity language),
 | `usage`, `usage live` | Pops per second: what openHorizon is doing |
 | `intro` | Play the startup animation again |
 | `reboot`, `shutdown` | Restart or turn off |
+| `purge` | Erases everything in memory and restarts. Only for when openHorizon is stuck in a state it cannot recover from. It counts down 5 seconds first (any key cancels). Files that live only in memory are lost |
 
 `R:` is the RAM disk, which empties when you restart. Your drives get letters from `C:` up. Files you save there are kept.
 

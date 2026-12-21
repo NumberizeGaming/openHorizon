@@ -286,6 +286,21 @@ static void cmd_move(const char *a) {
 
 /* ---- power ---- */
 static void cmd_reboot(const char *a) { (void)a; con_cprintf(C_DIM, "Restarting...\n"); sys_reboot(); }
+/* purge: wipe all of memory and restart, for when openHorizon is in a state it cannot recover from */
+static void cmd_purge(const char *a) {
+    (void)a;
+    con_cprintf(C_ERR, "PURGE: this erases EVERYTHING in memory (files kept only in memory are lost) and restarts.\n");
+    con_cprintf(C_DIM, "Press any key within 5 seconds to cancel.\n");
+    for (int s = 5; s > 0; s--) {
+        con_cprintf(C_DIM, "  %d...\n", s);
+        u32 end = time_ms() + 1000;
+        while (time_ms() < end) { if (key_peek(NULL)) { con_cprintf(C_OK, "Cancelled. Nothing was erased.\n"); return; } hlt(); pop(POP_IDLE); }
+    }
+    con_cprintf(C_ERR, "Purging...\n");
+    __asm__ volatile("cli");
+    heap_purge();
+    sys_reboot();
+}
 #ifdef OH_CLI
 static void cmd_gui_none(const char *a) { (void)a; con_write("This is the CLI edition: it has no desktop. The GUI edition (openHorizon-GUI.iso) has one.\n"); }
 #endif
@@ -566,6 +581,7 @@ static const struct cmd cmds[] = {
     {"usage", cmd_usage, "Pops per second: what openHorizon is doing (usage live)"},
     {"intro", cmd_intro, "Play the startup animation again"},
     {"crash", cmd_crash, NULL},
+    {"purge", cmd_purge, "Erase all memory and restart (only if openHorizon is stuck)"},
     {"reboot", cmd_reboot, "Restart the computer"},
     {"shutdown", cmd_shutdown, "Turn the computer off"},
 };

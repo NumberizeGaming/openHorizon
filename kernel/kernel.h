@@ -29,7 +29,7 @@ typedef __builtin_va_list  va_list;
 #define ARRAY_LEN(a) (sizeof(a) / sizeof((a)[0]))
 
 #define OS_NAME    "openHorizon"
-#define OS_VERSION "1.2"
+#define OS_VERSION "1.2.1"
 #ifdef OH_CLI
 #define OS_EDITION "CLI"
 #else
@@ -107,6 +107,7 @@ void *krealloc(void *p, size_t n);
 void  kfree(void *p);
 u32   heap_used(void);
 u32   heap_total(void);
+void  heap_purge(void);                 /* zero all of the heap (the purge command) */
 
 /* ---- arch.c ---- */
 extern volatile u32 g_ticks;            /* 100 Hz */

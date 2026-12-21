@@ -173,6 +173,13 @@ void heap_init(uptr start, uptr end) {
     g_heap_used = 0;
 }
 
+/* purge: overwrite the whole heap (every file in memory, every buffer) with zeros. Nothing may use the heap afterwards. */
+void heap_purge(void) {
+    if (!heap_head) return;
+    u32 *p = (u32 *)heap_head, n = (g_heap_total + HDR) / 4;
+    __asm__ volatile("cld; rep stosl" : "+D"(p), "+c"(n) : "a"(0) : "memory");
+}
+
 void *kmalloc(size_t n) {
     if (!n) n = 1;
     n = (n + 15) & ~15u;
