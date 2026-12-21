@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>openHorizon Home Page</title>
+<meta name="description" content="openHorizon: a small open-source operating system. How to download it, boot it and use it.">
+<style>
+  body { font-family: "Times New Roman", Times, serif; background: #c0c0c0; color: #000; margin: 0; padding: 8px; }
+  a:link { color: #0000ee; } a:visited { color: #551a8b; }
+  pre, code, tt { font-family: "Courier New", Courier, monospace; }
+  pre { background: #000; color: #c0c0c0; padding: 6px; border: 2px inset #808080; overflow: auto; }
+  table.c { border-collapse: collapse; background: #fff; }
+  table.c td, table.c th { border: 1px solid #000; padding: 3px 8px; vertical-align: top; }
+  table.c th { background: #000080; color: #fff; }
+  img.shot { border: 3px ridge #808080; max-width: 90%; }
+  .box { background: #ffffcc; border: 2px outset #808080; padding: 6px 10px; }
+  h2 { background: #000080; color: #ffffff; padding: 2px 8px; }
+</style>
+</head>
+<body>
+
+<table width="100%" border="0" cellpadding="0" cellspacing="0"><tr><td bgcolor="#000080">
+<marquee scrollamount="4"><font color="#ffff00" size="4"><b>*** Welcome to the openHorizon home page! *** Version 1.2.1 is out! *** Please read the instructions below. ***</b></font></marquee>
+</td></tr></table>
+
+<center>
+<h1><font size="7">open<i>Horizon</i></font></h1>
+<p><font size="4"><b>The small, open-source operating system you can actually read.</b></font></p>
+<img class="shot" src="screenshots/startup.png" alt="openHorizon starting up" width="480">
+<p><font color="#800000"><b>[ Under construction: this page is made by hand, sort of ]</b></font></p>
+</center>
+
+<hr size="4">
+
+<p><b>Contents:</b></p>
+<ol>
+  <li><a href="#what">What is openHorizon?</a></li>
+  <li><a href="#get">Getting it</a></li>
+  <li><a href="#boot">Starting it</a></li>
+  <li><a href="#first">Your first five minutes</a></li>
+  <li><a href="#commands">All the commands</a></li>
+  <li><a href="#files">Files, drives and letters</a></li>
+  <li><a href="#edit">The text editor</a></li>
+  <li><a href="#scripts">Scripts (.ohs files)</a></li>
+  <li><a href="#desktop">The desktop (GUI edition)</a></li>
+  <li><a href="#install">Putting it on a hard disk</a></li>
+  <li><a href="#pops">Pops and the usage command</a></li>
+  <li><a href="#purge">When everything goes wrong (purge)</a></li>
+  <li><a href="#build">Building it yourself</a></li>
+  <li><a href="#faq">Questions nobody asked yet</a></li>
+</ol>
+
+<h2><a name="what"></a>1. What is openHorizon?</h2>
+<p>openHorizon is a small 32-bit operating system for x86 PCs. It is written from scratch in C and assembly. It starts from a CD image (or a hard disk, once installed), gives you a command line, and lets you work with files on a RAM disk and on FAT drives. One edition also has a plain black, white and grey desktop.</p>
+<p>It is the open-source base of <a href="https://github.com/NumberizeGaming/HorizonOS">HorizonOS</a>: the boot loader, the kernel core, the drives and the shell. Like Android and its base, but a lot smaller. The whole thing is about 7,500 lines, so you can read all of it in a weekend.</p>
+<p>There are two editions:</p>
+<table class="c" border="1" cellpadding="4">
+  <tr><th>Edition</th><th>File</th><th>What you get</th></tr>
+  <tr><td><b>GUI</b></td><td><tt>openHorizon-GUI.iso</tt></td><td>The desktop with a mouse, Files, a text reader, Usage, and Serenity apps.</td></tr>
+  <tr><td><b>CLI</b></td><td><tt>openHorizon-CLI.iso</tt></td><td>The command line, the editor, scripts and the installer. About half the size.</td></tr>
+</table>
+
+<h2><a name="get"></a>2. Getting it</h2>
+<ol>
+  <li>Go to the <a href="https://github.com/NumberizeGaming/openHorizon/releases/latest">releases page</a>.</li>
+  <li>Download <tt>openHorizon-CLI.iso</tt> (the command line) or <tt>openHorizon-GUI.iso</tt> (the desktop).</li>
+  <li>That's it. It's a CD image. You don't need to unzip anything.</li>
+</ol>
+<p>The source code is at <a href="https://github.com/NumberizeGaming/openHorizon">github.com/NumberizeGaming/openHorizon</a>.</p>
+
+<h2><a name="boot"></a>3. Starting it</h2>
+<p>Pick one:</p>
+<p><b>A. QEMU</b> (the easiest). Type this in a terminal:</p>
+<pre>qemu-system-i386 -cdrom openHorizon-CLI.iso -m 32</pre>
+<p>For the desktop, give it more memory:</p>
+<pre>qemu-system-i386 -cdrom openHorizon-GUI.iso -m 128</pre>
+<p><b>B. VirtualBox or VMware.</b> Make a new virtual machine of type &quot;Other&quot;, 32-bit, with at least 16 MB of memory (64 MB or more for the GUI edition). Put the ISO in its CD drive and start it.</p>
+<p><b>C. A real PC.</b> Write the ISO to a USB stick (with Ventoy or Etcher) and boot from it.</p>
+<div class="box"><b>Note:</b> a real PC must start in <b>legacy BIOS mode</b> (sometimes called CSM). UEFI-only boot does not work.</div>
+<p>To see a drive from inside openHorizon, give the virtual machine a FAT-formatted disk. In QEMU add <tt>-drive file=disk.img,format=raw</tt>.</p>
+
+<center><img class="shot" src="screenshots/boot.png" alt="Booting" width="480"></center>
+
+<h2><a name="first"></a>4. Your first five minutes</h2>
+<p>Once it starts, you see the startup animation (an orb rises out of the water). Press any key to skip it. Then you get a prompt. Try these, one at a time:</p>
+<ol>
+  <li><tt>help</tt> &mdash; shows every command.</li>
+  <li><tt>ver</tt> &mdash; says which openHorizon you have.</li>
+  <li><tt>mem</tt> &mdash; how much memory is used and free.</li>
+  <li><tt>write hello.txt Hello from openHorizon</tt> &mdash; makes a file with one line in it.</li>
+  <li><tt>dir</tt> &mdash; look, there it is.</li>
+  <li><tt>type hello.txt</tt> &mdash; shows what's inside.</li>
+  <li><tt>calc (2 + 3) * 4.5</tt> &mdash; it does sums.</li>
+  <li><tt>color 0a</tt> &mdash; green text on black, like a movie hacker.</li>
+  <li><tt>intro</tt> &mdash; plays the startup animation again.</li>
+</ol>
+<p>Where your files go: you start on <tt>R:</tt>, the <b>RAM disk</b>. It is emptied every time you restart. Save things on a real drive (<tt>C:</tt> and up) to keep them. See <a href="#files">section 6</a>.</p>
+<p><b>Keys that help:</b> Up and Down bring back earlier commands. Tab finishes command and file names. PgUp and PgDn scroll the screen. Ctrl+C cancels the line you're typing.</p>
+
+<center><img class="shot" src="screenshots/shell.png" alt="The shell" width="480"></center>
+
+<h2><a name="commands"></a>5. All the commands</h2>
+<table class="c" border="1" cellpadding="4">
+  <tr><th>Command</th><th>What it does</th></tr>
+  <tr><td><tt>help</tt></td><td>Show the commands</td></tr>
+  <tr><td><tt>cls</tt></td><td>Clear the screen</td></tr>
+  <tr><td><tt>echo &lt;text&gt;</tt></td><td>Print text</td></tr>
+  <tr><td><tt>ver</tt></td><td>Which openHorizon this is</td></tr>
+  <tr><td><tt>date</tt>, <tt>time</tt></td><td>Today's date and the time</td></tr>
+  <tr><td><tt>mem</tt></td><td>Memory in use and free</td></tr>
+  <tr><td><tt>drives</tt></td><td>Drives with letters and free space</td></tr>
+  <tr><td><tt>C:</tt></td><td>Switch to drive C</td></tr>
+  <tr><td><tt>dir [folder]</tt></td><td>List a folder (also <tt>ls</tt>)</td></tr>
+  <tr><td><tt>cd &lt;folder&gt;</tt></td><td>Go into a folder: <tt>cd docs</tt>, <tt>cd ..</tt>, <tt>cd \</tt>, <tt>cd C:\docs</tt></td></tr>
+  <tr><td><tt>type &lt;file&gt;</tt></td><td>Show a text file (also <tt>cat</tt>)</td></tr>
+  <tr><td><tt>write &lt;file&gt; &lt;text&gt;</tt></td><td>Make a file with a line of text</td></tr>
+  <tr><td><tt>mkdir &lt;name&gt;</tt></td><td>Make a folder (also <tt>md</tt>)</td></tr>
+  <tr><td><tt>del &lt;name&gt;</tt></td><td>Delete a file or folder (also <tt>rm</tt>)</td></tr>
+  <tr><td><tt>copy &lt;file&gt; &lt;where&gt;</tt></td><td>Copy a file (also <tt>cp</tt>)</td></tr>
+  <tr><td><tt>move &lt;from&gt; &lt;to&gt;</tt></td><td>Move or rename (also <tt>mv</tt>, <tt>ren</tt>)</td></tr>
+  <tr><td><tt>edit &lt;file&gt;</tt></td><td>Edit a text file</td></tr>
+  <tr><td><tt>run &lt;script&gt;</tt></td><td>Run a script (or just type its name)</td></tr>
+  <tr><td><tt>pause</tt></td><td>Wait for a key (for scripts)</td></tr>
+  <tr><td><tt>tree [folder]</tt></td><td>A folder and everything in it</td></tr>
+  <tr><td><tt>find &lt;text&gt; [where]</tt></td><td>Find lines with that text in a file or folder</td></tr>
+  <tr><td><tt>hex &lt;file&gt; [from]</tt></td><td>A file's bytes</td></tr>
+  <tr><td><tt>calc &lt;sum&gt;</tt></td><td>Work out a sum: <tt>calc (2 + 3) * 4.5</tt></td></tr>
+  <tr><td><tt>history</tt></td><td>The commands you typed</td></tr>
+  <tr><td><tt>color &lt;bg&gt;&lt;fg&gt;</tt></td><td>Text colours: <tt>color 0a</tt></td></tr>
+  <tr><td><tt>uptime</tt></td><td>How long it has been running</td></tr>
+  <tr><td><tt>beep [pitch]</tt></td><td>A beep from the PC speaker</td></tr>
+  <tr><td><tt>disks</tt></td><td>Disks and their partitions</td></tr>
+  <tr><td><tt>format C: [name]</tt></td><td>Make a drive an empty FAT32 drive (<b>erases it!</b>)</td></tr>
+  <tr><td><tt>install</tt></td><td>Install openHorizon on a hard disk</td></tr>
+  <tr><td><tt>usage</tt>, <tt>usage live</tt></td><td>Pops per second: what openHorizon is doing</td></tr>
+  <tr><td><tt>intro</tt></td><td>Play the startup animation again</td></tr>
+  <tr><td><tt>reboot</tt>, <tt>shutdown</tt></td><td>Restart or turn off</td></tr>
+  <tr><td><tt>purge</tt></td><td>Erase everything in memory and restart (see <a href="#purge">section 12</a>)</td></tr>
+</table>
+
+<h2><a name="files"></a>6. Files, drives and letters</h2>
+<ul>
+  <li><tt>R:</tt> is the <b>RAM disk</b>. It lives in memory and is empty again after a restart.</li>
+  <li>Your real drives get letters starting at <tt>C:</tt>. Run <tt>drives</tt> to see which is which.</li>
+  <li>openHorizon reads and writes <b>FAT12, FAT16 and FAT32</b> (long file names work) and reads CDs (ISO 9660).</li>
+  <li>Partitions can be MBR or GPT.</li>
+</ul>
+<p><b>Example: copy a file to a drive so you keep it</b></p>
+<pre>R:\&gt; write notes.txt buy milk
+R:\&gt; drives
+R:\&gt; copy notes.txt C:\
+R:\&gt; C:
+C:\&gt; dir</pre>
+
+<h2><a name="edit"></a>7. The text editor</h2>
+<p>Type <tt>edit notes.txt</tt> to open a full-screen editor (CLI edition). If the file doesn't exist yet, it is made when you save.</p>
+<table class="c" border="1" cellpadding="4">
+  <tr><th>Keys</th><th>What they do</th></tr>
+  <tr><td>Ctrl+S</td><td>Save</td></tr>
+  <tr><td>Ctrl+F</td><td>Find</td></tr>
+  <tr><td>Ctrl+G</td><td>Go to a line</td></tr>
+  <tr><td>Ctrl+K</td><td>Cut a line</td></tr>
+  <tr><td>Ctrl+U</td><td>Put the line back</td></tr>
+  <tr><td>Esc</td><td>Leave</td></tr>
+</table>
+
+<h2><a name="scripts"></a>8. Scripts (.ohs files)</h2>
+<p>A script is a text file ending in <tt>.ohs</tt> with one command on each line. Make one:</p>
+<pre>edit hello.ohs
+
+  cls
+  echo Hello! This is my first script.
+  date
+  pause</pre>
+<p>Then run it by typing <tt>hello</tt> or <tt>run hello.ohs</tt>.</p>
+<div class="box"><b>Autorun:</b> if a drive has a file called <tt>autorun.ohs</tt> on it, openHorizon runs it at startup.</div>
+
+<h2><a name="desktop"></a>9. The desktop (GUI edition)</h2>
+<p>The GUI edition starts a plain black, white and grey desktop with a mouse.</p>
+<ul>
+  <li><b>Double-click</b> an icon to open it.</li>
+  <li><b>Drag</b> a window by its title bar.</li>
+  <li>The mouse wheel and the arrow keys scroll.</li>
+  <li><b>Ctrl+W</b> closes a window.</li>
+  <li>The <b>Power off</b> icon turns the computer off.</li>
+  <li>It comes with Files, a text reader, About, a Usage window, and apps made in the Serenity language (made with <a href="https://github.com/NumberizeGaming/SerenityStudio">Serenity Studio</a> on Windows). Serenity apps run in their own colours.</li>
+</ul>
+<center><img class="shot" src="screenshots/desktop.png" alt="The desktop" width="480"></center>
+<p>The GUI edition has no command line, and the installer and editor are in the CLI edition.</p>
+
+<h2><a name="install"></a>10. Putting it on a hard disk</h2>
+<font color="#ff0000"><b>Careful: this can erase a partition or a whole disk. Back up first. Try it in a virtual machine before a real PC.</b></font>
+<ol>
+  <li>Add an empty disk to your virtual machine. In QEMU: <tt>qemu-img create disk.img 512M</tt> and start with <tt>-drive file=disk.img,format=raw</tt>.</li>
+  <li>Boot <tt>openHorizon-CLI.iso</tt>.</li>
+  <li>Type <tt>install</tt> and follow the steps. It is the text version of the Sakura installer: you pick a partition, free space, or the whole disk.</li>
+  <li>It adds the <b>Sakura boot menu</b>, so you can choose a system when the PC starts.</li>
+  <li>Shut down, take out the CD, and start the machine from the disk alone.</li>
+</ol>
+
+<h2><a name="pops"></a>11. Pops and the usage command</h2>
+<p>Everything openHorizon does, whether idle, working or anything else, is called a <b>Pop</b>. A timer tick is a Pop. So is an interrupt, waking up from a rest, checking for a key, writing a character, drawing a frame, a disk transfer, a command, or one step of a Serenity app.</p>
+<ul>
+  <li><tt>usage</tt> shows how many Pops happen per second, what kinds they are, and the last 30 seconds.</li>
+  <li><tt>usage live</tt> keeps updating until you press a key.</li>
+</ul>
+<p>The GUI edition has a Usage window that shows the same thing.</p>
+
+<h2><a name="purge"></a>12. When everything goes wrong (purge)</h2>
+<p>If openHorizon gets into a state it cannot recover from, type:</p>
+<pre>purge</pre>
+<p>It prints a warning and counts down <b>5 seconds</b> (press any key to cancel). Then it erases <b>everything in memory</b> and restarts. The restart freshens it up.</p>
+<div class="box"><b>Warning:</b> files that live only in memory (on <tt>R:</tt>) are lost. Only use it when you really have to.</div>
+<p>If the kernel itself fails, you get a <b>Kernel Error</b> screen with memory addresses. That is normal. Press the reset button.</p>
+
+<h2><a name="build"></a>13. Building it yourself</h2>
+<p>You need two free tools: <a href="https://nasm.us">NASM</a> (an assembler) and <a href="https://ziglang.org">Zig</a> (used only as a C compiler and linker). In PowerShell:</p>
+<pre>.\build.ps1 -Nasm C:\path\to\nasm.exe -Zig C:\path\to\zig.exe</pre>
+<p>If both are on your PATH, just <tt>.\build.ps1</tt>. You get both ISOs in a few seconds. Add <tt>-Edition gui</tt> or <tt>-Edition cli</tt> to build one.</p>
+<p><b>Add your own command:</b> open <tt>shell/shell.c</tt> and do two things.</p>
+<p>1. Write the function:</p>
+<pre>static void cmd_hello(const char *args) {
+    con_printf("Hello, %s!\n", args[0] ? args : "world");
+}</pre>
+<p>2. Add one line to the <tt>cmds[]</tt> table (then <tt>help</tt> lists it):</p>
+<pre>{"hello", cmd_hello, "Say hello: hello &lt;name&gt;"},</pre>
+<p>To rename the system, change <tt>OS_NAME</tt> and <tt>OS_VERSION</tt> in <tt>kernel/kernel.h</tt>. The <a href="https://github.com/NumberizeGaming/openHorizon#how-its-laid-out">README</a> explains where everything lives.</p>
+
+<h2><a name="faq"></a>14. Questions nobody asked yet</h2>
+<p><b>Is it Linux?</b><br>No. It is its own kernel, written from scratch.</p>
+<p><b>Why is it spelled with a small o?</b><br>Because that's how it is spelled.</p>
+<p><b>Does it work on a modern PC?</b><br>Only if the PC can start in legacy BIOS mode. It does not start through UEFI.</p>
+<p><b>Is it safe to use for real work?</b><br>No. It is a hobby project made for fun. Keep your important files somewhere else.</p>
+<p><b>I want more: a browser, games, sound.</b><br>That's <a href="https://github.com/NumberizeGaming/HorizonOS">HorizonOS</a>, which is built on openHorizon.</p>
+
+<hr size="4">
+<center>
+<p><font size="2">openHorizon is free to use, change and share. See the <a href="https://github.com/NumberizeGaming/openHorizon/blob/main/LICENSE">license</a>.<br>
+<a href="https://github.com/NumberizeGaming/openHorizon">openHorizon on GitHub</a> | <a href="https://github.com/NumberizeGaming/HorizonOS">HorizonOS</a> | <a href="#what">Back to the top</a><br>
+Best viewed with any browser, at any size.</font></p>
+</center>
+
+</body>
+</html>
