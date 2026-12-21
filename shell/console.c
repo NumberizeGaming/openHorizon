@@ -70,8 +70,8 @@ static void raw_putc(char c) {
     else if (c == '\b') { if (cx) cx--; }
     else put_cell(c);
 }
-void con_putc(char c) { raw_putc(c); hw_cursor(); }
-void con_write(const char *s) { while (*s) raw_putc(*s++); hw_cursor(); }
+void con_putc(char c) { pop(POP_TEXT); raw_putc(c); hw_cursor(); }
+void con_write(const char *s) { while (*s) { pop(POP_TEXT); raw_putc(*s++); } hw_cursor(); }
 void con_printf(const char *fmt, ...) {
     char buf[1024];
     va_list ap; va_start(ap, fmt); vsnprintf(buf, sizeof buf, fmt, ap); va_end(ap);
@@ -102,7 +102,7 @@ int key_peek(int *mods) {
     return 0;
 }
 int key_get(int *mods) {
-    for (;;) { int k = key_peek(mods); if (k) return k; hlt(); }
+    for (;;) { int k = key_peek(mods); if (k) return k; hlt(); pop(POP_IDLE); }
 }
 
 /* ---------------------------------------------------------------- the line editor */

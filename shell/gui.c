@@ -16,9 +16,10 @@
 #ifdef OH_HOSTED
 #define BACK_LABEL "Back to Studio"
 #define LEAVE_NAME "Studio"
+#define pop(k) ((void)0)
 #else
-#define BACK_LABEL "Back to shell"
-#define LEAVE_NAME "Shell"
+#define BACK_LABEL "Power off"
+#define LEAVE_NAME "Power off"
 #endif
 
 /* ---------------------------------------------------------------- colours */
@@ -162,16 +163,6 @@ static void mouse_stop(void) {
     irq_set_handler(12, NULL);
     sti();
 }
-
-/* ---------------------------------------------------------------- the PC speaker */
-void beep(u32 hz, u32 ms) {
-    if (!hz) return;
-    u32 div = 1193182 / hz;
-    outb(0x43, 0xB6); outb(0x42, div & 0xFF); outb(0x42, div >> 8);
-    outb(0x61, inb(0x61) | 3);
-    u32 t = time_ms(); while (time_ms() - t < ms) hlt();
-    outb(0x61, inb(0x61) & ~3);
-}
 #endif /* OH_HOSTED */
 
 /* ---------------------------------------------------------------- windows */
@@ -180,7 +171,7 @@ void beep(u32 hz, u32 ms) {
 #define MAXWIN  12
 #define ROW_H   20
 #define TOOL_H  28
-enum { W_FILES = 1, W_TEXT, W_SER, W_ABOUT, W_MSG };
+enum { W_FILES = 1, W_TEXT, W_SER, W_ABOUT, W_MSG, W_USAGE };
 
 struct gwin {
     int kind;
@@ -560,6 +551,9 @@ static void about_paint(struct gwin *g) {
     ring(g->x + g->w / 2, g->y + 62, 40, 9, C_INK);
     char t[96];
     snprintf(t, sizeof t, "%s %s", OS_NAME, OS_VERSION);
+#ifndef OH_HOSTED
+    strlcat(t, " GUI", sizeof t);
+#endif
     text(g->x + (g->w - (int)strlen(t) * 8) / 2, g->y + 118, t, C_BLACK);
     const char *sub = "the open-source base of HorizonOS";
     text(g->x + (g->w - (int)strlen(sub) * 8) / 2, g->y + 138, sub, C_MID);
@@ -573,6 +567,41 @@ static void about_paint(struct gwin *g) {
     snprintf(t, sizeof t, "Serenity   %s", SER_VERSION);
     text(g->x + 20, g->y + 226, t, C_INK);
 }
+#ifndef OH_HOSTED
+/* ---------------------------------------------------------------- Usage: Pops per second */
+static void usage_paint(struct gwin *g) {
+    const struct pop_stats *s = pops_stats();
+    fill(g->x, g->y, g->w, g->h, C_WHITE);
+    char t[96];
+    snprintf(t, sizeof t, "%u", s->per_sec);
+    for (int i = 0; t[i]; i++) {                                   /* the number, 3 times as big */
+        const u8 *gl = font + (u8)t[i] * 16;
+        for (int r = 0; r < 16; r++) for (int b = 0; b < 8; b++) if (gl[r] & (0x80 >> b)) fill(g->x + 16 + i * 24 + b * 3, g->y + 8 + r * 3, 3, 3, C_BLACK);
+    }
+    text(g->x + 16 + (int)strlen(t) * 24 + 8, g->y + 34, "Pops per second", C_MID);
+    snprintf(t, sizeof t, "Last minute %u    Busiest %u    All %u", pops_average(), s->peak, s->total);
+    text_n(g->x + 16, g->y + 70, t, (g->w - 32) / 8, C_INK);
+    u32 big = 1; for (int k = 0; k < POP_KINDS; k++) if (s->kind[k] > big) big = s->kind[k];
+    int bx = g->x + 150, bw = g->w - 150 - 80;
+    for (int k = 0; k < POP_KINDS; k++) {
+        int y = g->y + 96 + k * 22;
+        text(g->x + 16, y, pop_name(k), C_INK);
+        int n = (int)((u64)s->kind[k] * (u32)bw / big); if (s->kind[k] && !n) n = 1;
+        fill(bx, y + 2, bw, 12, C_PAPER); fill(bx, y + 2, n, 12, C_DARK);
+        snprintf(t, sizeof t, "%u", s->kind[k]);
+        text(bx + bw + 8, y, t, C_INK);
+    }
+    int gy = g->y + 96 + POP_KINDS * 22 + 14, gh = g->h - (gy - g->y) - 14;
+    if (gh > 20) {
+        text(g->x + 16, gy - 2, "Last minute", C_MID);
+        int top = gy + 18, hh = gy + gh - top;
+        fill(g->x + 16, top, g->w - 32, hh, C_PAPER);
+        u32 mx = 1; for (int i = 0; i < s->nhist; i++) if (s->hist[i] > mx) mx = s->hist[i];
+        int cw = (g->w - 32) / 60; if (cw < 1) cw = 1;
+        for (int i = 0; i < s->nhist; i++) { int h = (int)((u64)s->hist[i] * (u32)hh / mx); fill(g->x + 16 + i * cw, top + hh - h, cw - 1 > 0 ? cw - 1 : 1, h, C_DARK); }
+    }
+}
+#endif
 static void msg_paint(struct gwin *g) {
     fill(g->x, g->y, g->w, g->h, C_WHITE);
     for (int i = 0; i < g->nlines; i++) text_n(g->x + 14, g->y + 14 + i * 18, g->lines[i], (g->w - 28) / 8, C_INK);
@@ -582,10 +611,18 @@ static void msg_paint(struct gwin *g) {
 
 /* ---------------------------------------------------------------- the desktop */
 struct icon { const char *name; int kind; };
-static const struct icon icons[] = { { "Files", 0 }, { "Read me", 1 }, { "About", 2 }, { LEAVE_NAME, 3 } };
+static const struct icon icons[] = { { "Files", 0 }, { "Read me", 1 },
+#ifndef OH_HOSTED
+    { "Usage", 4 },
+#endif
+    { "About", 2 }, { LEAVE_NAME, 3 } };
 #define ICON_X 24
 #define ICON_Y (TOP_H + 24)
 #define ICON_STEP 92
+static void icon_xy(int k, int *x, int *y) {                    /* a second column when the screen is short */
+    int per = (H - ICON_Y - 30) / ICON_STEP; if (per < 1) per = 1;
+    *x = ICON_X + (k / per) * 96; *y = ICON_Y + (k % per) * ICON_STEP;
+}
 
 static void icon_art(int k, int x, int y, u32 ink, u32 bg) {
     switch (k) {
@@ -593,8 +630,13 @@ static void icon_art(int k, int x, int y, u32 ink, u32 bg) {
     case 1: fill(x + 14, y + 8, 36, 46, ink); fill(x + 17, y + 11, 30, 40, bg);
             for (int i = 0; i < 5; i++) fill(x + 21, y + 17 + i * 7, i == 4 ? 14 : 22, 2, ink); break;
     case 2: ring(x + 32, y + 30, 22, 6, ink); break;
+#ifndef OH_HOSTED
+    case 3: ring(x + 32, y + 32, 20, 5, ink); fill(x + 24, y + 6, 16, 22, bg); fill(x + 29, y + 8, 6, 26, ink); break;
+    case 4: fill(x + 8, y + 40, 8, 10, ink); fill(x + 20, y + 28, 8, 22, ink); fill(x + 32, y + 18, 8, 32, ink); fill(x + 44, y + 8, 8, 42, ink); break;
+#else
     case 3: fill(x + 6, y + 10, 52, 40, ink); fill(x + 9, y + 18, 46, 29, bg); fill(x + 9, y + 12, 46, 4, bg);
             glyph(x + 13, y + 24, '>', ink); fill(x + 23, y + 36, 10, 2, ink); break;
+#endif
     }
 }
 static void draw_desktop(void) {
@@ -605,10 +647,10 @@ static void draw_desktop(void) {
     }
     ring(W / 2, (H + TOP_H) / 2, 120, 22, 0x5E5E5E);
     for (unsigned k = 0; k < ARRAY_LEN(icons); k++) {
-        int x = ICON_X, y = ICON_Y + k * ICON_STEP;
+        int x, y; icon_xy((int)k, &x, &y);
         bool hot = hover_icon == (int)k;
         if (hot) fill(x - 8, y - 4, 80, 86, 0x8A8A8A);
-        icon_art(k, x, y, C_WHITE, hot ? 0x8A8A8A : 0x666666 - (u32)((y - TOP_H) * 0x2A / H) * 0x010101);
+        icon_art(icons[k].kind, x, y, C_WHITE, hot ? 0x8A8A8A : 0x666666 - (u32)((y - TOP_H) * 0x2A / H) * 0x010101);
         int tw = strlen(icons[k].name) * 8;
         text(x + 32 - tw / 2 + 1, y + 61, icons[k].name, C_BLACK);
         text(x + 32 - tw / 2, y + 60, icons[k].name, C_WHITE);
@@ -622,7 +664,9 @@ static void draw_desktop(void) {
     static const char *const mons[] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
     char c[40]; snprintf(c, sizeof c, "%s %d %s  %02d:%02d", days[t.wday % 7], t.day, mons[CLAMP(t.month, 1, 12) - 1], t.hour, t.min);
     text(W - 12 - (int)strlen(c) * 8, 5, c, C_WHITE);
+#ifdef OH_HOSTED
     text(W / 2 - (int)strlen(BACK_LABEL) * 4, 5, BACK_LABEL, C_LIGHT);
+#endif
 }
 static void draw_window(struct gwin *g, bool focused) {
     int x = g->x, y = g->y - TITLE_H, w = g->w, h = g->h + TITLE_H;
@@ -642,6 +686,9 @@ static void draw_window(struct gwin *g, bool focused) {
     case W_SER: ser_paint(g); break;
     case W_ABOUT: about_paint(g); break;
     case W_MSG: msg_paint(g); break;
+#ifndef OH_HOSTED
+    case W_USAGE: usage_paint(g); break;
+#endif
     }
     clip_all();
 }
@@ -671,6 +718,7 @@ static void cursor_draw(void) {
             if (c == 'X') fb[sy * pitch + sx] = C_BLACK; else if (c == '.') fb[sy * pitch + sx] = C_WHITE; } }
 }
 static void compose(void) {
+    pop(POP_DRAW);
     clip_all();
     draw_desktop();
     for (int i = 0; i < nwin; i++) draw_window(wins[i], i == nwin - 1);
@@ -687,16 +735,15 @@ static const char readme[] =
     "            to open it, a text file to read it, or a .ser\n"
     "            file to run that Serenity app.\n"
     "  About     what's in this PC.\n"
-    "  Shell     back to the command line (or click\n"
-    "            \"Back to shell\" at the top).\n\n"
+    "  Usage     how many Pops happen per second. A Pop is one small\n"
+    "            thing openHorizon does: idle, working, any time.\n"
+    "  Power off turns the computer off (also at the top).\n\n"
     "Windows move by their title bar and close with the x.\n"
     "The mouse wheel and the arrow keys scroll.\n\n"
     "Serenity apps are made in Serenity Studio, on HorizonOS 2.0\n"
     "or on Windows. On openHorizon they run in their own colours.\n\n"
-    "In the shell:\n"
-    "  edit notes.txt     write text\n"
-    "  install            put openHorizon on a hard disk (Sakura)\n"
-    "  gui run app.ser    open the desktop with an app running\n";
+    "This is the GUI edition. For the command line (shell, editor,\n"
+    "installer) use the CLI edition, openHorizon-CLI.iso.\n";
 
 static void open_icon(int k) {
     switch (k) {
@@ -704,11 +751,14 @@ static void open_icon(int k) {
     case 1: { struct gwin *g = new_win(W_TEXT, "Read me", 520, 440); if (g) set_text(g, readme, sizeof readme - 1); break; }
     case 2: { struct gwin *g = new_win(W_ABOUT, "About openHorizon", 380, 250); if (g) { g->x = (W - g->w) / 2; g->y = (H - g->h) / 2; } break; }
     case 3: leave = true; break;
+#ifndef OH_HOSTED
+    case 4: { struct gwin *g = new_win(W_USAGE, "Usage", 460, 420); if (g) { g->x = (W - g->w) / 2 + 40; g->y = (H - g->h) / 2; } break; }
+#endif
     }
 }
 static int icon_at(int x, int y) {
     for (unsigned k = 0; k < ARRAY_LEN(icons); k++) {
-        int ix = ICON_X - 8, iy = ICON_Y + k * ICON_STEP - 4;
+        int ix, iy; icon_xy((int)k, &ix, &iy); ix -= 8; iy -= 4;
         if (x >= ix && x < ix + 80 && y >= iy && y < iy + 86) return (int)k;
     }
     return -1;
@@ -724,11 +774,16 @@ static struct gwin *win_at(int x, int y) {
 static void on_down(void) {
     struct gwin *g = win_at(mx, my);
     if (!g) {
-        if (my < TOP_H) { if (mx >= W / 2 - 60 && mx < W / 2 + 60) leave = true; return; }
+        if (my < TOP_H) {
+#ifdef OH_HOSTED
+            if (mx >= W / 2 - 60 && mx < W / 2 + 60) leave = true;
+#endif
+            return;
+        }
         int k = icon_at(mx, my);
         if (k < 0) return;
         u32 now = time_ms();
-        if (last_click_w == NULL && last_click_item == 100 + k && now - last_click_t < 500) { last_click_item = -1; open_icon(k); }
+        if (last_click_w == NULL && last_click_item == 100 + k && now - last_click_t < 500) { last_click_item = -1; open_icon(icons[k].kind); }
         else { last_click_w = NULL; last_click_item = 100 + k; last_click_t = now; }
         return;
     }
@@ -804,6 +859,8 @@ static void on_key(int k, int mods) {
 }
 
 #ifndef OH_HOSTED
+static bool g_failed;
+bool gui_failed(void) { return g_failed; }
 void cmd_gui(const char *a) {
     char first[300] = "";
     while (*a == ' ') a++;
@@ -822,10 +879,12 @@ void cmd_gui(const char *a) {
     font = (const u8 *)g_boot->font;
     static u8 font_copy[4096];
     memcpy(font_copy, font, 4096); font = font_copy;
-    if (!vbe_start()) { con_write("gui: this PC has no 32-bit VESA graphics mode (the desktop needs one).\n"); return; }
+    g_failed = false;
+    if (!vbe_start()) { g_failed = true; con_write("gui: this PC has no 32-bit VESA graphics mode (the desktop needs one).\n"); return; }
     bb = kmalloc((u32)W * H * 4);
-    if (!bb) { vbe_stop(); con_redraw(); con_write("gui: not enough memory for the screen\n"); return; }
+    if (!bb) { g_failed = true; vbe_stop(); con_redraw(); con_write("gui: not enough memory for the screen\n"); return; }
     slog("gui: %dx%d, mode %x\n", W, H, vbe_mode);
+    if (!first[0]) intro_gfx(bb, fb, W, H, pitch, font);
     mouse_start();
     mx = W / 2; my = H / 2; mbtn = 0; leave = false; nwin = 0; drag = NULL; pressed_in = NULL;
     if (first[0]) ser_open(first);
@@ -854,13 +913,15 @@ void cmd_gui(const char *a) {
             struct gwin *g = wins[i];
             if (g->kind != W_SER) continue;
             if (g->quitting) { close_win(g); i--; continue; }
+            pop(POP_APP);
             ser_tick(g);
         }
         u32 now = time_ms();
+        { static u32 sec_seen; u32 sec = pops_stats()->seconds; if (sec != sec_seen) { sec_seen = sec; for (int i = 0; i < nwin; i++) if (wins[i]->kind == W_USAGE) dirty = true; } }
         if (now / 60000 != last_min) { last_min = now / 60000; dirty = true; }
         if (dirty && now - last_frame >= 15) { compose(); last_frame = now; }
         else if (dx || dy) { cursor_restore(); cursor_draw(); }
-        hlt();
+        hlt(); pop(POP_IDLE);
     }
     for (int i = nwin - 1; i >= 0; i--) close_win(wins[i]);
     mouse_stop();

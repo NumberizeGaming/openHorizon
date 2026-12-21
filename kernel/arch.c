@@ -100,7 +100,8 @@ void isr_dispatch(struct frame *f) {
         kernel_error(f->num < ARRAY_LEN(exc_names) ? exc_names[f->num] : "CPU exception", f, f->ebp, f->eip);
     }
     int irq = f->num - 32;
-    if (irq == 0) g_ticks++;
+    if (irq == 0) { g_ticks++; pop(POP_TICK); if (g_ticks % 100 == 0) pops_second(); }
+    else pop(POP_IRQ);
     if (irq >= 0 && irq < 16 && irq_handlers[irq]) irq_handlers[irq]();
     if (irq >= 8) outb(0xA0, 0x20);
     outb(0x20, 0x20);
@@ -154,7 +155,7 @@ void arch_init(void) {
 
 u32 time_ms(void) { return (u32)(rdtsc() / tsc_per_ms); }
 u32 cpu_mhz(void) { return tsc_per_ms / 1000; }
-void sleep_ms(u32 ms) { u32 end = g_ticks + (ms + 9) / 10; while ((i32)(g_ticks - end) < 0) hlt(); }
+void sleep_ms(u32 ms) { u32 end = g_ticks + (ms + 9) / 10; while ((i32)(g_ticks - end) < 0) { hlt(); pop(POP_IDLE); } }
 
 /* ---- CMOS real-time clock ---- */
 static u8 cmos(u8 r) { outb(0x70, r); return inb(0x71); }

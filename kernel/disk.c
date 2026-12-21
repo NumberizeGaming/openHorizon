@@ -25,6 +25,7 @@ struct disk *disk_new(void) {
 }
 
 static bool raw_io(struct disk *d, bool write, u64 lba, u32 count, void *buf) {
+    pop(POP_DISK);
     if (d->ram) {
         if (write || lba + count > d->sectors) return false;
         memcpy(buf, d->ram + lba * d->sector, count * d->sector);

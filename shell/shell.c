@@ -124,7 +124,7 @@ static const struct cmd cmds[];
 static int ncmds(void);
 
 static void banner(void) {
-    con_cprintf(C_HEAD, "\n  %s %s", OS_NAME, OS_VERSION);
+    con_cprintf(C_HEAD, "\n  %s %s %s", OS_NAME, OS_VERSION, OS_EDITION);
     con_write("  -  the open-source base of HorizonOS\n\n  Type ");
     con_cprintf(C_CMD, "help");
     con_write(" to see the commands. Tab completes names, PgUp scrolls back.\n\n");
@@ -140,7 +140,7 @@ static void cmd_clear(const char *a) { (void)a; con_clear(); }
 static void cmd_echo(const char *a) { con_printf("%s\n", a); }
 static void cmd_ver(const char *a) {
     (void)a;
-    con_cprintf(C_HEAD, "%s %s\n", OS_NAME, OS_VERSION);
+    con_cprintf(C_HEAD, "%s %s  (%s edition)\n", OS_NAME, OS_VERSION, OS_EDITION);
     con_write("The open-source base of HorizonOS: 32-bit protected mode, written in C.\n");
     con_cprintf(C_DIM, "MIT licence.\n");
 }
@@ -286,6 +286,46 @@ static void cmd_move(const char *a) {
 
 /* ---- power ---- */
 static void cmd_reboot(const char *a) { (void)a; con_cprintf(C_DIM, "Restarting...\n"); sys_reboot(); }
+#ifdef OH_CLI
+static void cmd_gui_none(const char *a) { (void)a; con_write("This is the CLI edition: it has no desktop. The GUI edition (openHorizon-GUI.iso) has one.\n"); }
+#endif
+static void cmd_intro(const char *a) { (void)a; intro_text(); }
+/* ---- openHorizon 1.2: usage (Pops per second) ---- */
+static void usage_show(void) {
+    const struct pop_stats *s = pops_stats();
+    if (!s->seconds) { con_cprintf(C_DIM, "Counting the first second. Try again in a moment.\n"); return; }
+    con_cprintf(C_HEAD, "  Pops per second   %u\n", s->per_sec);
+    con_printf("  Average, last minute  %u    Busiest second  %u    All Pops  %u\n\n", pops_average(), s->peak, s->total);
+    u32 big = 1; for (int k = 0; k < POP_KINDS; k++) if (s->kind[k] > big) big = s->kind[k];
+    for (int k = 0; k < POP_KINDS; k++) {
+        int n = (int)((u64)s->kind[k] * 24 / big); if (s->kind[k] && !n) n = 1;
+        con_printf("  %-15s ", pop_name(k));
+        g_attr = C_CMD; for (int i = 0; i < n; i++) con_putc((char)0xDB); g_attr = 0x07;
+        for (int i = n; i < 24; i++) con_putc(' ');
+        con_printf(" %u\n", s->kind[k]);
+    }
+    con_write("\n  Last 30 seconds  ");
+    u32 mx = 1; for (int i = 0; i < s->nhist; i++) if (s->hist[i] > mx) mx = s->hist[i];
+    static const u8 lv[5] = { ' ', 0xB0, 0xB1, 0xB2, 0xDB };
+    g_attr = C_CMD;
+    for (int i = MAX(0, s->nhist - 30); i < s->nhist; i++) con_putc((char)lv[s->hist[i] ? 1 + (int)((u64)s->hist[i] * 3 / mx) : 0]);
+    g_attr = 0x07;
+    con_write("\n");
+}
+static void cmd_usage(const char *a) {
+    if (!strcasecmp(a, "live")) {
+        for (;;) {
+            con_clear();
+            con_cprintf(C_DIM, "usage live: updates every second. Press any key to stop.\n\n");
+            usage_show();
+            u32 sec = pops_stats()->seconds;
+            while (pops_stats()->seconds == sec) { if (key_peek(NULL)) { con_write("\n"); return; } hlt(); pop(POP_IDLE); }
+        }
+    }
+    if (a[0]) { con_write("usage: usage   or   usage live\n"); return; }
+    usage_show();
+    con_cprintf(C_DIM, "\nA Pop is one small thing openHorizon does: idle, working, any time.\n");
+}
 static void cmd_crash(const char *a) { (void)a; __asm__ volatile("ud2"); }   /* to see the Kernel Error screen */
 static void cmd_shutdown(const char *a) { (void)a; con_cprintf(C_DIM, "Turning off...\n"); sys_shutdown(); }
 
@@ -518,7 +558,13 @@ static const struct cmd cmds[] = {
     {"disks", cmd_disks, "Disks and their partitions"},
     {"format", cmd_format, "Make a drive an empty FAT32 drive: format C: [name]"},
     {"install", cmd_install, "Install openHorizon on a hard disk (Sakura)"},
+#ifdef OH_CLI
+    {"gui", cmd_gui_none, "The desktop (in the GUI edition)"},
+#else
     {"gui", cmd_gui, "The desktop: files, notes and Serenity apps"},
+#endif
+    {"usage", cmd_usage, "Pops per second: what openHorizon is doing (usage live)"},
+    {"intro", cmd_intro, "Play the startup animation again"},
     {"crash", cmd_crash, NULL},
     {"reboot", cmd_reboot, "Restart the computer"},
     {"shutdown", cmd_shutdown, "Turn the computer off"},
@@ -560,6 +606,7 @@ static void complete(char *buf, int *len, int size) {
 
 /* ---------------------------------------------------------------- the loop */
 static void run(char *line) {
+    pop(POP_CMD);
     while (*line == ' ') line++;
     int l = strlen(line);
     while (l && line[l - 1] == ' ') line[--l] = 0;

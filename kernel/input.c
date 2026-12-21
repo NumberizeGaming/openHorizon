@@ -15,6 +15,7 @@ static void push(struct event *e) {
 }
 
 bool input_poll(struct event *e) {
+    pop(POP_KEY);
     cli();
     if (q_tail == q_head) { sti(); return false; }
     *e = queue[q_tail];

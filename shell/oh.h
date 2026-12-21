@@ -46,9 +46,14 @@ void cmd_disks(const char *a);
 void cmd_format(const char *a);
 void cmd_install(const char *a);
 
-/* ---- gui.c: the desktop ---- */
+/* ---- gui.c: the desktop (GUI edition) ---- */
 void cmd_gui(const char *a);
-void beep(u32 hz, u32 ms);
+bool gui_failed(void);                    /* the desktop could not start */
+void beep(u32 hz, u32 ms);                /* beep.c */
+
+/* ---- intro.c: the startup animation (an orb rises from the water) ---- */
+void intro_text(void);                    /* CLI edition: in the text screen */
+void intro_gfx(u32 *bb, u32 *fb, int w, int h, int pitch, const u8 *font);   /* GUI edition */
 
 /* ---- startup.c ---- */
 extern u32 g_boot_ms;                     /* how long startup took */

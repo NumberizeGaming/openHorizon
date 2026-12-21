@@ -45,7 +45,7 @@ static void startup(void) {
 
     g_boot_ms = time_ms() - t0;
     con_tag(TAG_OK);
-    con_printf("%s %s started\n", OS_NAME, OS_VERSION);
+    con_printf("%s %s %s edition started\n", OS_NAME, OS_VERSION, OS_EDITION);
 }
 
 void kmain(struct bootinfo *bi) {
@@ -56,7 +56,15 @@ void kmain(struct bootinfo *bi) {
     heap_init(heap_start, heap_end);
     arch_init();
     con_init((int)bi->text_row);
-    serial_puts(OS_NAME " " OS_VERSION " kernel started\n");
+    serial_puts(OS_NAME " " OS_VERSION " " OS_EDITION " kernel started\n");
     startup();
+#ifdef OH_CLI
+    intro_text();                            /* the CLI edition: the animation, then the shell */
     shell_run();
+#else
+    cmd_gui("");                             /* the GUI edition: the animation, then the desktop */
+    if (gui_failed()) { con_write("\nStarting the command line instead.\n"); shell_run(); }
+    con_write("Turning off...\n");
+    sys_shutdown();
+#endif
 }

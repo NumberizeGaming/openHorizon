@@ -8,13 +8,21 @@ HorizonOS has a full desktop, a web browser, games, sound and networking. openHo
 
 ![openHorizon starting up](screenshots/boot.png)
 
+## New in 1.2
+
+![The startup animation](screenshots/startup.png)
+
+- **Two editions, GUI and CLI.** They are now separate downloads built from the same sources: `openHorizon-GUI.iso` starts the desktop, `openHorizon-CLI.iso` starts the command line (shell, editor, installer, scripts). The CLI edition has no desktop and is about half the size.
+- **A startup animation.** An orb rises out of the water into a brightening sky, with a black bar at the bottom that says "openHorizon". The GUI edition draws it in graphics, the CLI edition in the text screen (the `intro` command plays it again). Any key skips it.
+- **Pops, and the `usage` command.** Everything openHorizon does, idle, working or at any other time, is a **Pop**: a timer tick, an interrupt, waking from a rest, checking for a key, a character written, a frame drawn, a disk transfer, a command, a step of a Serenity app. `usage` shows how many Pops happen per second, what kinds they are, and the last 30 seconds (`usage live` keeps updating). The GUI edition has a Usage window on the desktop.
+
 ## New in 1.1.1
 
 - A **Kernel Error** screen with the memory addresses, if the kernel ever fails (the hidden `crash` command shows it).
 
 ## New in 1.1
 
-- **A desktop.** Type `gui` for a simple black, white and grey desktop with a mouse: Files, a text reader, About, and Serenity apps (made in Serenity Studio), which run in their own colours.
+- **A desktop.** (GUI edition) A simple black, white and grey desktop with a mouse: Files, a text reader, About, and Serenity apps (made in Serenity Studio), which run in their own colours.
 - **Install to a hard disk.** `install` is the text version of HorizonOS's Sakura Installer. It puts openHorizon on a partition, on free space or on a whole disk, and adds the Sakura boot menu, so you can pick a system when the PC starts.
 - **A text editor.** `edit notes.txt` opens a full-screen editor with find, go to line, and cut and paste lines.
 - **Scripts.** Put one command per line in a `.ohs` file and type its name, or use `run`. A drive with `autorun.ohs` on it runs that script at startup.
@@ -77,7 +85,8 @@ The whole system is about 7,500 lines (1,700 of them are the Serenity language),
 | `disks` | Disks and their partitions |
 | `format C: [name]` | Make a drive an empty FAT32 drive |
 | `install` | Install openHorizon on a hard disk |
-| `gui`, `gui run <app.ser>` | The desktop, or the desktop with an app running |
+| `usage`, `usage live` | Pops per second: what openHorizon is doing |
+| `intro` | Play the startup animation again |
 | `reboot`, `shutdown` | Restart or turn off |
 
 `R:` is the RAM disk, which empties when you restart. Your drives get letters from `C:` up. Files you save there are kept.
@@ -90,19 +99,19 @@ The whole system is about 7,500 lines (1,700 of them are the Serenity language),
 
 **In the editor:** Ctrl+S saves, Ctrl+F finds, Ctrl+G goes to a line, Ctrl+K cuts a line, Ctrl+U puts it back, Esc leaves.
 
-**On the desktop:** double-click to open; drag windows by their title bar; the wheel and the arrow keys scroll; Ctrl+W closes a window; "Back to shell" at the top returns to the command line.
+**On the desktop:** double-click to open; drag windows by their title bar; the wheel and the arrow keys scroll; Ctrl+W closes a window; the Power off icon turns the computer off. The desktop is the GUI edition; the installer (`install`) and the editor are in the CLI edition.
 
 ## Try it
 
-Download `openHorizon.iso` from the [releases](https://github.com/NumberizeGaming/openHorizon/releases), or build it yourself (below). Then boot it in any of these:
+Download `openHorizon-GUI.iso` (the desktop) or `openHorizon-CLI.iso` (the command line) from the [releases](https://github.com/NumberizeGaming/openHorizon/releases), or build it yourself (below). Then boot it in any of these:
 
-- **QEMU:** `qemu-system-i386 -cdrom openHorizon.iso -m 32`
+- **QEMU:** `qemu-system-i386 -cdrom openHorizon-CLI.iso -m 32`
 - **VirtualBox or VMware:** make a new "Other" 32-bit virtual machine with at least 16 MB of memory, and attach the ISO as its CD.
 - **A real PC:** write the ISO to a USB stick and boot from it. This needs legacy BIOS boot (CSM), not UEFI.
 
 To see a drive, add a FAT-formatted disk to the virtual machine. In QEMU, that's `-drive file=disk.img,format=raw`.
 
-For the desktop, give it 64 MB or more: `qemu-system-i386 -cdrom openHorizon.iso -m 128`.
+For the desktop, give it 64 MB or more: `qemu-system-i386 -cdrom openHorizon-GUI.iso -m 128`.
 
 **Installing:** add an empty disk (for example `qemu-img create disk.img 512M`), boot the CD, type `install` and follow the steps. Then start the virtual machine from the disk alone.
 
@@ -119,7 +128,7 @@ Then, in PowerShell:
 .\build.ps1 -Nasm C:\path\to\nasm.exe -Zig C:\path\to\zig.exe
 ```
 
-If both are on your PATH, `.\build.ps1` is enough. The result is `openHorizon.iso`, and a build takes a few seconds.
+If both are on your PATH, `.\build.ps1` is enough. The result is `openHorizon-GUI.iso` and `openHorizon-CLI.iso` (`-Edition gui` or `-Edition cli` builds just one), and a build takes a few seconds.
 
 ## How it's laid out
 
@@ -149,7 +158,9 @@ shell/
   shell.c       the commands and scripts
   edit.c        the text editor
   install.c     disks, format and install (Sakura)
-  gui.c         the desktop: graphics, the mouse, windows, Files, Serenity apps
+  gui.c         the desktop (GUI edition): graphics, the mouse, windows, Files, Usage, Serenity apps
+  intro.c       the startup animation (graphics and text versions)
+  beep.c        the PC speaker
   oh.h          declarations for the shell side
 serenity/
   serenity.c    the Serenity language (the same one HorizonOS and Serenity Studio use)

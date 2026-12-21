@@ -29,7 +29,28 @@ typedef __builtin_va_list  va_list;
 #define ARRAY_LEN(a) (sizeof(a) / sizeof((a)[0]))
 
 #define OS_NAME    "openHorizon"
-#define OS_VERSION "1.1.1"
+#define OS_VERSION "1.2"
+#ifdef OH_CLI
+#define OS_EDITION "CLI"
+#else
+#define OS_EDITION "GUI"
+#endif
+
+/* ---- Pops: everything openHorizon does, idle or busy, is a Pop (kernel/pops.c) ---- */
+enum { POP_TICK, POP_IRQ, POP_IDLE, POP_KEY, POP_TEXT, POP_DRAW, POP_DISK, POP_CMD, POP_APP, POP_KINDS };
+extern volatile u32 g_pops[POP_KINDS];
+static inline void pop(int kind) { g_pops[kind]++; }
+struct pop_stats {
+    u32 per_sec;                   /* Pops in the last whole second */
+    u32 kind[POP_KINDS];           /* ... by kind */
+    u32 peak, total, seconds;      /* the busiest second, all Pops, seconds counted */
+    u32 hist[60];                  /* the last 60 seconds, oldest first */
+    int nhist;
+};
+void pops_second(void);            /* once a second, from the timer */
+const struct pop_stats *pops_stats(void);
+const char *pop_name(int kind);
+u32 pops_average(void);            /* over the last minute */
 
 /* ---- port I/O ---- */
 static inline void outb(u16 p, u8 v)  { __asm__ volatile("outb %0, %1" :: "a"(v), "Nd"(p)); }
